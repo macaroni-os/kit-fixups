@@ -884,6 +884,144 @@ gnupg_libs:
       depend: '${RDEPEND}'
 
   packages:
+    - gnupg:
+        # Version cap: gnupg >= 2.5.0 needs libgcrypt >= 1.12.0 and libassuan
+        # API 3 (>= 3.0.0) — NEED_LIBGCRYPT_VERSION/NEED_LIBASSUAN_API in
+        # gnupg-2.5.24 configure.ac. The tree serves libgcrypt 1.10.1 and
+        # dev-libs/libassuan is capped <3.0.0 (kit-fixups#650) exactly because
+        # gnupg rejects API 3. Lift both caps together with a libgcrypt bump.
+        selector:
+          - '<2.5.0'
+        dir:
+          matcher: '{{ .Values.pn }}-[0-9]+(\.[0-9]+)+\.tar\.bz2$'
+        transform:
+          - kind: string
+            match: '{{ .Values.pn }}-'
+            replace: ''
+          - kind: string
+            match: '.tar.bz2'
+            replace: ''
+        vars:
+          desc: The GNU Privacy Guard, a GPL OpenPGP implementation
+          homepage: https://gnupg.org/
+          license: 'GPL-3+'
+          iuse: bzip2 doc ldap nls readline selinux +smartcard ssl +tofu tpm tools usb user-socket wks-server
+          inherit:
+            - toolchain-funcs
+          docs:
+            - ChangeLog
+            - NEWS
+            - README
+            - THANKS
+            - TODO
+            - VERSION
+            - doc/FAQ
+            - doc/DETAILS
+            - doc/HACKING
+            - doc/TRANSLATE
+            - doc/OpenPGP
+            - doc/KEYSERVER
+          # Dep floors re-derived from gnupg-2.4.9 configure.ac (the tree
+          # ebuild's "update dep bounds on each bump" note): libgpg-error 1.46
+          # (NEED_GPGRT_VERSION), libgcrypt 1.9.1 API 1, libassuan 2.5.0 API 2,
+          # libksba 1.6.3 API 1 (raised from 1.3.4), npth 1.2 API 1, sqlite
+          # 3.27 (NEED_SQLITE_VERSION), gnutls 3.2 (NEED_GNUTLS_VERSION, raised
+          # from 3.0). The tree serves libgpg-error 1.61, libgcrypt 1.10.1,
+          # libassuan 2.5.7, libksba 1.9.1, npth 1.6, sqlite 3.50 — plain atoms
+          # keep the tree dep semantics (libassuan/libksba pattern).
+          # net-misc/curl dropped: 2.4.9 has no curl check in configure.ac and
+          # no linkage; the only source hits are "/*FIXME curl->srvtag*/"
+          # comments left from the pre-2.1 dirmngr HTTP port.
+          cdepend: |
+            dev-libs/libassuan
+            dev-libs/libgcrypt
+            dev-libs/libgpg-error
+            dev-libs/libksba
+            dev-libs/npth
+            sys-libs/zlib
+            bzip2? ( app-arch/bzip2 )
+            ldap? ( net-nds/openldap:= )
+            readline? ( sys-libs/readline:0= )
+            smartcard? ( usb? ( virtual/libusb:1 ) )
+            tofu? ( >=dev-db/sqlite-3.27 )
+            tpm? ( >=app-crypt/tpm2-tss-2.4.0:= )
+            ssl? ( >=net-libs/gnutls-3.2:0= )
+          rdepend: |
+            ${CDEPEND}
+            app-crypt/pinentry
+            nls? ( virtual/libintl )
+            selinux? ( sec-policy/selinux-gpg )
+            wks-server? ( virtual/mta )
+          bdepend: |
+            virtual/pkgconfig
+            doc? ( sys-apps/texinfo )
+            nls? ( sys-devel/gettext )
+          depend: '${CDEPEND}'
+          body: |
+            src_configure() {
+              local myconf=(
+                $(use_enable bzip2)
+                $(use_enable nls)
+                $(use_enable smartcard scdaemon)
+                $(use_enable ssl gnutls)
+                $(use_enable tofu)
+                $(use_enable tofu keyboxd)
+                $(use_enable tofu sqlite)
+                $(usex tpm '--with-tss=intel' '--disable-tpm2d')
+                $(use smartcard && use_enable usb ccid-driver || echo '--disable-ccid-driver')
+                $(use_enable wks-server wks-tools)
+                $(use_with ldap)
+                $(use_with readline)
+
+                # Hardcode the mailprog: autodetection at build time breaks
+                # 'gpg-wks-client --send' when no MTA exists during the build.
+                --with-mailprog=/usr/libexec/sendmail
+                --disable-ntbtls
+                --enable-gpgsm
+                --enable-large-secmem
+
+                CC_FOR_BUILD="$(tc-getBUILD_CC)"
+                GPG_ERROR_CONFIG="/usr/bin/gpg-error-config"
+                KSBA_CONFIG="/usr/bin/ksba-config"
+                LIBASSUAN_CONFIG="/usr/bin/libassuan-config"
+                LIBGCRYPT_CONFIG="/usr/bin/libgcrypt-config"
+                NPTH_CONFIG="/usr/bin/npth-config"
+
+                $("${S}/configure" --help | grep -o -- '--without-.*-prefix')
+              )
+              if use user-socket ; then
+                myconf+=( --enable-run-gnupg-user-socket )
+              fi
+              # glib picks up clang's internal stdint.h without this
+              if tc-is-clang ; then
+                export gl_cv_absolute_stdint_h="/usr/include/stdint.h"
+              fi
+              econf "${myconf[@]}"
+            }
+            src_compile() {
+              default
+              if use doc ; then
+                emake -C doc html
+              fi
+            }
+            src_install() {
+              default
+              if use tools ; then
+                dobin tools/convert-from-106 tools/gpg-check-pattern
+                dobin tools/gpgconf tools/gpgsplit tools/lspgpot
+                dobin tools/mail-signed-keys tools/make-dns-cert
+              fi
+              dosym gpg /usr/bin/gpg2
+              dosym gpgv /usr/bin/gpgv2
+              echo ".so man1/gpg.1" > "${ED}/usr/share/man/man1/gpg2.1" || die
+              echo ".so man1/gpgv.1" > "${ED}/usr/share/man/man1/gpgv2.1" || die
+              dodir /etc/env.d
+              echo "CONFIG_PROTECT=/usr/share/gnupg/qualified.txt" >> "${ED}/etc/env.d/30gnupg" || die
+              if use doc ; then
+                dodoc doc/gnupg.html/* doc/*.png
+              fi
+            }
+
     - libgpg-error:
         category: dev-libs
         dir:

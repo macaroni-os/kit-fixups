@@ -542,3 +542,47 @@ tpm2-tools:
 
   packages:
     - tpm2-tools:
+
+tpm2-tss-engine:
+  generator: builtin-github
+  defaults:
+    category: app-crypt
+    template: ../../templates/simple-github.tmpl
+    github:
+      user: tpm2-software
+
+    vars:
+      desc: OpenSSL Engine for TPM2 devices
+      homepage: https://github.com/tpm2-software/tpm2-tss-engine
+      license: BSD
+      rdepend: |
+        app-crypt/tpm2-tss:=
+        dev-libs/openssl:=
+      depend: '${RDEPEND}'
+      bdepend: |
+        sys-devel/autoconf-archive
+        virtual/pkgconfig
+      inherit:
+        - autotools
+        - bash-completion-r1
+      body: |
+        src_prepare() {
+          default
+          eautoreconf
+        }
+        src_configure() {
+          # --disable-defaultflags: keep upstream from overriding CFLAGS
+          econf \
+            --disable-defaultflags \
+            --disable-static \
+            --with-completionsdir="$(get_bashcompdir)"
+        }
+        src_install() {
+          default
+          # no static archives
+          find "${ED}" -name '*.la' -delete || die
+          dobashcomp bash-completion/*
+        }
+
+  packages:
+    - tpm2-tss-engine:

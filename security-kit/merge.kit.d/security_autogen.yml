@@ -28,6 +28,12 @@ target:
       conditions:
         - '<app-crypt/gcr-4.0'
 
+    # Cap mirrors the autogen selector: >=2.5.0 needs libgcrypt >=1.12 and
+    # libassuan API 3, neither servable in the tree yet (kit-fixups#650).
+    - pkg: app-crypt/gnupg
+      conditions:
+        - '<app-crypt/gnupg-2.5.0'
+
     - pkg: app-crypt/gpgme
     - pkg: app-crypt/gpgmepp
     - pkg: app-crypt/mhash

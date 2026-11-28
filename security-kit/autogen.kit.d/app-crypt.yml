@@ -275,3 +275,87 @@ tpm2-totp:
 
   packages:
     - tpm2-totp:
+
+tpm2-tss:
+  generator: builtin-github
+  defaults:
+    category: app-crypt
+    template: ../../templates/simple.tmpl
+    github:
+      user: tpm2-software
+    exclude:
+      - '[0-9]s$'
+    assets:
+      - name: '{{ .Values.p }}.tar.gz'
+        matcher: '^{{ .Values.p }}\.tar\.gz$'
+
+    vars:
+      desc: TCG Trusted Platform Module 2.0 Software Stack
+      homepage: https://github.com/tpm2-software/tpm2-tss
+      license: BSD-2
+      iuse: doc +fapi +openssl mbedtls
+      required_use: '^^ ( mbedtls openssl ) fapi? ( openssl !mbedtls )'
+      rdepend: |
+        fapi? ( dev-libs/json-c:=
+          >=net-misc/curl-7.80.0
+          sys-apps/util-linux )
+        mbedtls? ( net-libs/mbedtls:= )
+        openssl? ( dev-libs/openssl:= )
+      depend: '${RDEPEND}'
+      bdepend: |
+        sys-apps/acl
+        virtual/pkgconfig
+        doc? ( app-doc/doxygen )
+      inherit:
+        - autotools
+        - flag-o-matic
+        - linux-info
+        - tmpfiles
+        - udev
+        - user
+      body: |
+        pkg_setup() {
+          local CONFIG_CHECK=" \
+            ~TCG_TPM
+          "
+          linux-info_pkg_setup
+          kernel_is ge 4 12 0 || ewarn "At least kernel 4.12.0 is required"
+        }
+        src_configure() {
+          # upstream CI never builds with LTO; keep the release build safe
+          filter-lto
+          econf \
+            --localstatedir=/var \
+            $(use_enable doc doxygen-doc) \
+            $(use_enable fapi) \
+            --disable-policy \
+            --disable-static \
+            --disable-tcti-libtpms \
+            --disable-defaultflags \
+            --disable-weakcrypto \
+            --with-crypto="$(usex mbedtls mbed ossl)" \
+            --with-runstatedir=/run \
+            --with-udevrulesdir="$(get_udevdir)/rules.d" \
+            --with-udevrulesprefix=60- \
+            --with-sysusersdir="/usr/lib/sysusers.d" \
+            --with-tmpfilesdir="/usr/lib/tmpfiles.d"
+        }
+        src_install() {
+          default
+          # no static archives
+          find "${ED}" -name '*.la' -delete || die
+        }
+        pkg_preinst() {
+          enewgroup tss 59
+          enewuser tss 59 -1 /dev/null tss
+        }
+        pkg_postinst() {
+          tmpfiles_process tpm2-tss-fapi.conf
+          udev_reload
+        }
+        pkg_postrm() {
+          udev_reload
+        }
+
+  packages:
+    - tpm2-tss:

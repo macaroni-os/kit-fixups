@@ -1,0 +1,17 @@
+# Not shipped by cyrus-sasl 2.1.28; modeled on saslauthd2.rc7 with the
+# run dir from --with-saslauthd and the tmpfiles.d entry, and the options
+# from /etc/conf.d/saslauthd as in the mit-krb5 house units.
+
+[Unit]
+Description=Cyrus SASL authentication daemon (saslauthd)
+After=network.target
+
+[Service]
+Type=forking
+EnvironmentFile=-/etc/conf.d/saslauthd
+PIDFile=/run/saslauthd/saslauthd.pid
+ExecStart=/usr/sbin/saslauthd -m /run/saslauthd ${SASLAUTHD_OPTS}
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

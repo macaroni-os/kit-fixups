@@ -96,3 +96,83 @@ libsecret:
               )
               meson_src_configure
             }
+
+trousers:
+  generator: builtin-dirlisting
+
+  defaults:
+    category: app-crypt
+    files_dir: "{{ .Values.pn }}"
+    template: ../../templates/simple.tmpl
+
+    dir:
+      url: https://sourceforge.net/projects/{{ .Values.pn }}/files/{{ .Values.pn }}/
+      matcher: "files/{{ .Values.pn }}/[0-9]+(\\.[0-9]+)+/$"
+
+    assets:
+      - name: "{{ .Values.pn }}-{{ .Values.pv }}.tar.gz"
+        url: "https://download.sourceforge.net/{{ .Values.pn }}/{{ .Values.pn }}-{{ .Values.pv }}.tar.gz"
+
+  packages:
+    - trousers:
+        vars:
+          desc: An open-source TCG Software Stack (TSS) v1.1 implementation
+          homepage: http://trousers.sf.net
+          license: CPL-1.0 GPL-2
+          inherit:
+            - autotools
+            - udev
+            - user
+            - systemd
+          iuse: doc systemd
+          docs:
+            - AUTHORS
+            - ChangeLog
+            - NICETOHAVES
+            - README
+            - TODO
+          rdepend: |
+            dev-libs/glib:2
+            dev-libs/openssl:0=
+          depend: '${RDEPEND}'
+          bdepend: virtual/pkgconfig
+          patches:
+            - trousers-0.3.13-nouseradd.patch
+            - trousers-0.3.14-Makefile.am-Mark-tddl.a-nodist.patch
+          body: |
+            pkg_setup() {
+              enewgroup tss 59
+              enewuser tss 59 -1 /dev/null tss
+            }
+
+            src_prepare() {
+              default
+              eautoreconf
+            }
+
+            src_configure() {
+              econf --with-gui=openssl
+            }
+
+            src_install() {
+              default
+              find "${ED}" -name '*.la' -delete || die
+
+              keepdir /var/lib/tpm
+              fowners tss:tss /var/lib/tpm
+              use doc && dodoc doc/*
+
+              if use systemd ; then
+                systemd_dounit "${FILESDIR}"/tcsd.service
+              else
+                newinitd "${FILESDIR}"/tcsd.initd tcsd
+              fi
+              newconfd "${FILESDIR}"/tcsd.confd tcsd
+              udev_dorules "${FILESDIR}"/61-trousers.rules
+            }
+
+            pkg_postinst() {
+              einfo "tcsd requires a kernel built with CONFIG_TCG_TPM (and a TPM device node); the build host kernel is irrelevant."
+              elog "If you have problems starting tcsd, please check permissions and"
+              elog "ownership on /dev/tpm* and /var/lib/tpm/system.data"
+            }

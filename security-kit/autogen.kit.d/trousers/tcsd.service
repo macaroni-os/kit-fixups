@@ -1,0 +1,13 @@
+[Unit]
+Description=TrouSerS TCS daemon (tcsd)
+After=network.target
+
+[Service]
+Type=simple
+User=tss
+Group=tss
+EnvironmentFile=-/etc/conf.d/tcsd
+ExecStart=/usr/sbin/tcsd -f
+
+[Install]
+WantedBy=multi-user.target

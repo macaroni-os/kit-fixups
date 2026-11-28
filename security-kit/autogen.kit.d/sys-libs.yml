@@ -125,3 +125,168 @@ libapparmor:
 
   packages:
     - libapparmor:
+
+cracklib:
+  generator: builtin-github
+
+  defaults:
+    category: sys-libs
+    files_dir: "{{ .Values.pn }}"
+    template: ../../templates/simple.tmpl
+    github:
+      query: releases
+      user: cracklib
+
+  packages:
+    - cracklib:
+        # Both files come from the same GitHub release: the library source
+        # tarball and the word list used to regenerate the dictionary.
+        # The version-bound matchers keep the unversioned cracklib-words.gz
+        # alias published on the release from being selected.
+        assets:
+          - name: '{{ .Values.p }}.tar.gz'
+            matcher: 'cracklib-{{ .Values.version }}\.tar\.gz$'
+          - name: 'cracklib-words-{{ .Values.version }}.gz'
+            matcher: 'cracklib-words-{{ .Values.version }}\.gz$'
+        vars:
+          desc: Password Checking Library
+          homepage: https://github.com/cracklib/cracklib/
+          license: 'LGPL-2.1'
+          iuse: nls python static-libs zlib
+          inherit:
+            - libtool
+            - usr-ldscript
+          rdepend: |
+            zlib? ( sys-libs/zlib:= )
+          depend: |
+            ${RDEPEND}
+            nls? ( virtual/libintl )
+          bdepend: |
+            nls? ( sys-devel/gettext )
+          # The Python bindings are a separate package: this is a core
+          # library, and the optional bindings package is only pulled in
+          # when the python USE flag is enabled (macaroni-os/mark-issues#859).
+          pdepend: |
+            python? ( sys-libs/cracklib-python )
+          body: |
+            src_prepare() {
+              default
+              elibtoolize
+            }
+
+            src_configure() {
+              local myeconfargs=(
+                --with-default-dict='/usr/lib/cracklib_dict'
+                # The Python module is built by distutils, not by automake.
+                --without-python
+                $(use_enable nls)
+                $(use_enable static-libs static)
+              )
+              export ac_cv_header_zlib_h=$(usex zlib)
+              export ac_cv_search_gzopen=$(usex zlib -lz no)
+              ECONF_SOURCE="${S}" econf "${myeconfargs[@]}"
+            }
+
+            src_compile() {
+              default
+              # Drop the few word-list entries longer than 40 characters.
+              sed -i -e '/^.\{40\}./d' "${WORKDIR}/cracklib-words-{{ .Values.pv }}" || die
+            }
+
+            src_install() {
+              default
+              gen_usr_ldscript -a crack
+              einstalldocs
+              find "${ED}" -type f -name "*.la" -delete || die
+              # Drop upstream's bundled word lists: the dictionary is packed
+              # from /usr/share/dict (cracklib-small + cracklib-words) into
+              # /usr/lib/cracklib_dict by pkg_postinst below.
+              rm -r "${ED}"/usr/share/cracklib || die
+
+              insinto /usr/share/dict
+              doins dicts/cracklib-small
+              newins "${WORKDIR}/cracklib-words-{{ .Values.pv }}" cracklib-words
+            }
+
+            pkg_postinst() {
+              ebegin "Regenerating cracklib dictionary"
+              "${EROOT}"/usr/sbin/cracklib-format "${EROOT}"/usr/share/dict/* | "${EROOT}"/usr/sbin/cracklib-packer "${ROOT}"/usr/lib/cracklib_dict
+              eend $?
+            }
+
+# The Python bindings live in their own package built from the same source
+# tarball (macaroni-os/mark-issues#859). The extension links against the
+# libcrack built here; at runtime it uses the library and the default
+# dictionary installed by sys-libs/cracklib.
+cracklib-python:
+  generator: builtin-github
+
+  defaults:
+    category: sys-libs
+    files_dir: "{{ .Values.pn }}"
+    template: ../../templates/simple.tmpl
+    github:
+      query: releases
+      user: cracklib
+      repo: cracklib
+
+  packages:
+    - cracklib-python:
+        # Only the source tarball: the word list belongs to cracklib.
+        assets:
+          - name: 'cracklib-{{ .Values.version }}.tar.gz'
+            matcher: 'cracklib-{{ .Values.version }}\.tar\.gz$'
+        vars:
+          desc: Python bindings for the cracklib password checking library
+          homepage: https://github.com/cracklib/cracklib/
+          license: 'LGPL-2.1'
+          python_compat: python3+
+          # The archive root is cracklib-<ver>, while PN is cracklib-python.
+          s: '${WORKDIR}/cracklib-{{ .Values.version }}'
+          # _cracklib.c calls bindtextdomain() under ENABLE_NLS but setup.py
+          # lacks the -DLOCALEDIR that python/Makefile.am passes.
+          patches:
+            - cracklib-python-localedir.patch
+          inherit:
+            - distutils-r1
+            - autotools
+            - libtool
+          required_use: '${PYTHON_REQUIRED_USE}'
+          rdepend: |
+            ${PYTHON_DEPS}
+            ~sys-libs/cracklib-{{ .Values.version }}
+          depend: '${RDEPEND}'
+          body: |
+            src_prepare() {
+              default
+              elibtoolize
+            }
+
+            src_configure() {
+              # Configure the top-level project once: this generates config.h,
+              # python/setup.py and the build directories. The extension is
+              # built by distutils, not by automake (--without-python).
+              local myeconfargs=(
+                --with-default-dict='/usr/lib/cracklib_dict'
+                --without-python
+              )
+              ECONF_SOURCE="${S}" econf "${myeconfargs[@]}"
+            }
+
+            src_compile() {
+              # Build the bundled libcrack locally: python/setup.py links the
+              # extension against lib/libcrack.la. The installed library from
+              # sys-libs/cracklib is what the module loads at runtime.
+              emake -C lib
+              pushd python > /dev/null || die
+              distutils-r1_src_compile
+              popd > /dev/null || die
+            }
+
+            src_install() {
+              # Install only the Python module: the library, binaries,
+              # headers and word lists belong to sys-libs/cracklib.
+              pushd python > /dev/null || die
+              distutils-r1_src_install
+              popd > /dev/null || die
+            }

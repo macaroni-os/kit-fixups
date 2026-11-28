@@ -282,6 +282,14 @@ virtual_noop:
     category: virtual
     template: ../../templates/simple.tmpl
   packages:
+    - gsasl:
+        vars:
+          desc: Virtual for the GNU SASL library
+          versions:
+            - "2"
+          rdepend: |
+            || ( net-libs/libgsasl net-misc/gsasl )
+
     - ssh:
         vars:
           desc: Virtual for SSH client and server

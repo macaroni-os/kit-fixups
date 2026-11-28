@@ -290,6 +290,17 @@ virtual_noop:
           rdepend: |
             || ( net-libs/libgsasl net-misc/gsasl )
 
+    - krb5:
+        revision: 1
+        vars:
+          desc: Virtual for Kerberos V implementation
+          versions:
+            - "0"
+          # app-crypt/heimdal has no ebuild in any kit of the Mark stack, so
+          # only MIT krb5 is offered (no || group, no multilib/USE deps).
+          rdepend: |
+            app-crypt/mit-krb5
+
     - ssh:
         vars:
           desc: Virtual for SSH client and server

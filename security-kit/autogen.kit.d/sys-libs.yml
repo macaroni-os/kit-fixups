@@ -1,0 +1,127 @@
+
+
+# sys-libs/libapparmor — library to support AppArmor userspace utilities
+# (macaroni-os/mark-issues#1034). The library is a SUBDIRECTORY
+# (libraries/libapparmor) of the apparmor source tree, so S points inside the
+# unpacked archive root.
+#
+# Upstream choice: the tree fetched Launchpad release tarballs
+# (launchpad.net/apparmor/<series>/<ver>/+download/). Launchpad publishes no
+# machine-readable listing: the series page /apparmor/4.1/+download 404s and
+# every milestone is a separate HTML page, so builtin-dirlisting cannot track
+# it — every future patch release would need a spec edit anyway. Upstream
+# development and tags live on GitLab, where builtin-gitlab tracks the tag
+# list through the instance API and /-/archive/ publishes a tarball per tag
+# (rtkit macaroni-os/kit-fixups#690 precedent). The tag list carries
+# prerelease junk (v6.0.0-alpha*, v5.0.0-rc*, v5.0.0-rc1-equivalent) and
+# prerelease filtering does not apply to a tag query, so gitlab.match anchors
+# candidates to plain X.Y.Z tags; it is evaluated on the raw tag name
+# (mark-devkit builtin_gitlab.go), hence the leading v in the regex.
+libapparmor:
+  generator: builtin-gitlab
+  generator_opts:
+    host: https://gitlab.com
+
+  defaults:
+    category: sys-libs
+    template: ../../templates/simple.tmpl
+    gitlab:
+      user: apparmor
+      repo: apparmor
+      query: tags
+      match: '^v[0-9]+\.[0-9]+\.[0-9]+$'
+      num_pages: 3
+    assets:
+      - name: '{{ .Values.p }}.tar.bz2'
+        url: 'https://gitlab.com/apparmor/apparmor/-/archive/v{{ .Values.version }}/apparmor-v{{ .Values.version }}.tar.bz2'
+    vars:
+      desc: Library to support AppArmor userspace utilities
+      homepage: https://gitlab.com/apparmor/apparmor
+      license: 'GPL-2 LGPL-2.1'
+      python_compat: python3+
+      extra_envs:
+        - 'DISTUTILS_OPTIONAL=1'
+        - 'GENTOO_DEPEND_ON_PERL="no"'
+      inherit:
+        - autotools
+        - distutils-r1
+        - perl-functions
+      iuse: doc +perl +python
+      required_use: '${PYTHON_REQUIRED_USE}'
+      # the library lives in libraries/libapparmor inside the apparmor archive
+      s: '${WORKDIR}/apparmor-v{{ .Values.version }}/libraries/{{ .Values.pn }}'
+      rdepend: |
+        perl? ( dev-lang/perl:= )
+        python? ( ${PYTHON_DEPS} )
+      depend: '${RDEPEND}'
+      # eautoreconf needs autoconf-archive (AX_CHECK_COMPILE_FLAG), pkg.m4,
+      # bison (grammar.y) and flex (lexer.l); swig generates the bindings
+      bdepend: |
+        sys-devel/autoconf-archive
+        sys-devel/bison
+        sys-devel/flex
+        virtual/pkgconfig
+        doc? ( dev-lang/perl )
+        perl? ( dev-lang/swig )
+        python? ( dev-lang/swig )
+      body: |
+        src_prepare() {
+          # drop bundled macros; configure.ac sincludes them silently and the
+          # needed AC_PYTHON_DEVEL comes from autoconf-archive
+          rm -r m4 || die "failed to remove bundled macros"
+          default
+          eautoreconf
+          if use python ; then
+            distutils-r1_src_prepare
+          fi
+        }
+        src_configure() {
+          econf \
+            --disable-static \
+            $(use_with perl) \
+            $(use_with python)
+        }
+        src_compile() {
+          emake -C src
+          emake -C include
+          if use doc ; then
+            emake -C doc
+          fi
+          if use perl ; then
+            emake -C swig/perl
+          fi
+          if use python ; then
+            pushd swig/python > /dev/null || die
+            emake libapparmor_wrap.c
+            distutils-r1_src_compile
+            popd > /dev/null || die
+          fi
+        }
+        src_install() {
+          emake DESTDIR="${D}" -C src install
+          emake DESTDIR="${D}" -C include install
+          if use doc ; then
+            emake DESTDIR="${D}" -C doc install
+          fi
+          if use perl ; then
+            emake DESTDIR="${D}" -C swig/perl install
+            perl_set_version
+            insinto "${VENDOR_ARCH}"
+            doins swig/perl/LibAppArmor.pm
+            perl_delete_localpod
+            perl_fix_packlist
+          fi
+          if use python ; then
+            pushd swig/python > /dev/null || die
+            distutils-r1_src_install
+            python_moduleinto LibAppArmor
+            python_foreach_impl python_domodule LibAppArmor.py
+            popd > /dev/null || die
+          fi
+          dodoc AUTHORS ChangeLog NEWS README
+          # no static archives
+          find "${ED}" -type f -name '*.la' -delete || die
+        }
+
+  packages:
+    - libapparmor:

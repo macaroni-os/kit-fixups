@@ -1295,3 +1295,62 @@ makepasswd_dirlisting:
               doman makepasswd.1
               einstalldocs
             }
+
+mhash:
+  generator: builtin-dirlisting
+
+  defaults:
+    category: app-crypt
+    files_dir: "{{ .Values.pn }}"
+    template: ../../templates/simple.tmpl
+    dir:
+      url: https://sourceforge.net/projects/{{ .Values.pn }}/files/{{ .Values.pn }}/
+      matcher: 'files/{{ .Values.pn }}/[0-9]+(\.[0-9]+)+/$'
+    assets:
+      - name: "{{ .Values.p }}.tar.gz"
+        url: "https://downloads.sourceforge.net/{{ .Values.pn }}/{{ .Values.p }}.tar.gz"
+    vars:
+      desc: library providing a uniform interface to a large number of hash algorithms
+      homepage: http://mhash.sourceforge.net/
+      license: GPL-2
+      bdepend: dev-lang/perl
+      iuse: static-libs
+      patches:
+        - mhash-0.9.9-fix-mem-leak.patch
+        - mhash-0.9.9-fix-snefru-segfault.patch
+        - mhash-0.9.9-fix-whirlpool-segfault.patch
+        - mhash-0.9.9-autotools-namespace-stomping.patch
+        - mhash-0.9.9.9-remove_premature_free.patch
+        - mhash-0.9.9.9-force64bit-tiger.patch
+        - mhash-0.9.9.9-align.patch
+        - mhash-0.9.9.9-alignment.patch
+      docs:
+        - doc/example.c
+        - doc/skid2-authentication
+      extra_envs:
+        - 'HTML_DOCS=( doc/mhash.html )'
+      body: |
+        src_prepare() {
+          default
+          sed -i -e 's/--netscape//' "${S}"/doc/Makefile.in || die
+        }
+
+        src_configure() {
+          # https://sourceforge.net/p/mhash/patches/11/
+          export ac_cv_func_malloc_0_nonnull=yes
+          econf $(use_enable static-libs static)
+        }
+
+        src_compile() {
+          default
+          emake -C doc mhash.html
+        }
+
+        src_install() {
+          default
+          find "${D}" -name '*.la' -delete || die
+        }
+
+  packages:
+    - mhash:
+        revision: 2

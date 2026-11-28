@@ -1,0 +1,77 @@
+
+
+# sys-auth/rtkit — RealtimeKit, the D-Bus real-time scheduling policy daemon
+# (macaroni-os/mark-issues#1029). Upstream is pipewire/rtkit on the freedesktop
+# GitLab: there is no GitHub release stream (the heftig/rtkit mirror stops at
+# v0.13) and no release tarballs — 0.14 dropped autotools, so the GitLab tag
+# archives are the only published sources. builtin-gitlab tracks the tags
+# through the instance API.
+rtkit:
+  generator: builtin-gitlab
+  generator_opts:
+    host: https://gitlab.freedesktop.org
+
+  defaults:
+    category: sys-auth
+    template: ../../templates/simple-gitlab.tmpl
+    gitlab:
+      user: pipewire
+      repo: rtkit
+      query: tags
+    assets:
+      - name: '{{ .Values.p }}.tar.bz2'
+        url: 'https://gitlab.freedesktop.org/pipewire/rtkit/-/archive/v{{ .Values.version }}/rtkit-v{{ .Values.version }}.tar.bz2'
+    vars:
+      desc: Realtime Policy and Watchdog Daemon
+      homepage: https://gitlab.freedesktop.org/pipewire/rtkit
+      # the daemon is GPL-3 (GPL file), the client library is MIT (rtkit.h)
+      license: GPL-3 MIT
+      inherit:
+        - meson
+        - systemd
+        - user
+      iuse: systemd
+      # polkit is called over D-Bus (verify_polkit, rtkit-daemon.c), not linked.
+      rdepend: |
+        sys-apps/dbus
+        sys-auth/polkit
+        sys-libs/libcap
+      depend: '${RDEPEND}'
+      # xxd embeds the D-Bus introspection XML (meson.build, xml-introspection.h)
+      bdepend: |
+        app-editors/vim-core
+      body: |
+        pkg_setup() {
+          enewgroup rtkit 133
+          enewuser rtkit 133 -1 /dev/null rtkit
+        }
+        src_configure() {
+          local emesonargs=(
+            # sd_notify only (rtkit-daemon.c:1690); no package in the tree
+            # ships libsystemd.pc, so +systemd takes it when pkg-config finds
+            # it instead of forcing it
+            -Dlibsystemd="$(usex systemd auto disabled)"
+            -Dinstalled_tests=false
+            -Dsystemd_systemunitdir="$(systemd_get_systemunitdir)"
+          )
+          meson_src_configure
+        }
+        src_install() {
+          meson_src_install
+          if use systemd ; then
+            # systemd only reads /usr/lib/sysusers.d; meson takes the dir from
+            # systemd.pc when installed and falls back to libdir (=/usr/lib64,
+            # never read by systemd) otherwise; install at the vendor path
+            insinto /usr/lib/sysusers.d
+            newins rtkit.sysusers rtkit.conf
+            find "${ED}" -path '*/sysusers.d/rtkit.conf' ! -path "${ED}/usr/lib/sysusers.d/*" -delete || die
+          else
+            # meson installs both unconditionally and upstream ships no init
+            # script; without the USE the daemon is still D-Bus activated
+            find "${ED}" -name 'rtkit-daemon.service' -delete || die
+            find "${ED}" -path '*/sysusers.d/rtkit.conf' -delete || die
+          fi
+        }
+
+  packages:
+    - rtkit:

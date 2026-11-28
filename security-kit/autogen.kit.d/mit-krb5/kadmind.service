@@ -1,0 +1,12 @@
+[Unit]
+Description=MIT Kerberos 5 Admin daemon
+After=network.target krb5kdc.service
+Wants=krb5kdc.service
+
+[Service]
+Type=forking
+EnvironmentFile=-/etc/conf.d/mit-krb5kadmind
+ExecStart=/usr/sbin/kadmind ${KADMIND_OPTS}
+
+[Install]
+WantedBy=multi-user.target

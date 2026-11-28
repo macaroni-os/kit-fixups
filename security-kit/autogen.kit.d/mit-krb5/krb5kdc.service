@@ -1,0 +1,11 @@
+[Unit]
+Description=MIT Kerberos 5 KDC
+After=network.target
+
+[Service]
+Type=forking
+EnvironmentFile=-/etc/conf.d/mit-krb5kdc
+ExecStart=/usr/sbin/krb5kdc ${KDC_OPTS}
+
+[Install]
+WantedBy=multi-user.target

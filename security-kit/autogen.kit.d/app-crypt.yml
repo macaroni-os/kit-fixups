@@ -586,3 +586,76 @@ tpm2-tss-engine:
 
   packages:
     - tpm2-tss-engine:
+
+tpm2-abrmd:
+  generator: builtin-github
+  defaults:
+    category: app-crypt
+    template: ../../templates/simple-github.tmpl
+    files_dir: '{{ .Values.pn }}'
+    github:
+      user: tpm2-software
+
+    revision: 1
+    vars:
+      desc: TPM2 Access Broker & Resource Manager
+      homepage: https://github.com/tpm2-software/tpm2-abrmd
+      license: BSD
+      rdepend: |
+        sys-apps/dbus
+        dev-libs/glib:=
+        app-crypt/tpm2-tss:=
+      depend: '${RDEPEND}'
+      bdepend: |
+        virtual/pkgconfig
+        dev-util/gdbus-codegen
+      iuse: systemd
+      inherit:
+        - autotools
+        - flag-o-matic
+        - systemd
+        - user
+      body: |
+        src_prepare() {
+          default
+          eautoreconf
+        }
+        pkg_setup() {
+          enewgroup tss 59
+          enewuser tss 59 -1 /dev/null tss
+        }
+        src_configure() {
+          # upstream CI never builds with LTO; keep the release build safe
+          filter-lto
+          econf \
+            --disable-static \
+            --disable-defaultflags \
+            --with-dbuspolicydir="/etc/dbus-1/system.d" \
+            --with-systemdpresetdir="$(systemd_get_systemunitdir)/../system-preset" \
+            --with-systemdpresetdisable \
+            --with-systemdsystemunitdir="$(systemd_get_systemunitdir)"
+        }
+        src_install() {
+          default
+          # no static archives
+          find "${ED}" -name '*.la' -delete || die
+          # conf.d is the common configuration source for both init systems: the
+          # OpenRC script and our unit read the same TPM2_ABRMD_ARGS, so it is
+          # installed either way.
+          newconfd "${FILESDIR}"/{{ .Values.pn }}.confd {{ .Values.pn }}
+          if use systemd ; then
+            # replaces the unit the build installs from dist/tpm2-abrmd.service.in:
+            # upstream's content plus EnvironmentFile=-/etc/conf.d/tpm2-abrmd, so the
+            # service reads the same configuration file as the OpenRC script
+            systemd_dounit "${FILESDIR}"/{{ .Values.pn }}.service
+          else
+            newinitd "${FILESDIR}"/{{ .Values.pn }}.initd {{ .Values.pn }}
+          fi
+        }
+        pkg_postinst() {
+          einfo "As of tpm2-abrmd 3.0.0, users must be in the tss group"
+          einfo "to access the TPM"
+        }
+
+  packages:
+    - tpm2-abrmd:

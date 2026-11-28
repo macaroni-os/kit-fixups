@@ -1,0 +1,79 @@
+liboauth:
+  generator: builtin-github
+
+  defaults:
+    category: net-libs
+    files_dir: "{{ .Values.pn }}"
+    template: ../../templates/simple-github.tmpl
+    github:
+      query: tags
+
+  packages:
+    - liboauth:
+        revision: 1
+        github:
+          user: x42
+        vars:
+          desc: C library implementing the OAuth secure authentication protocol
+          homepage: http://liboauth.sourceforge.net/
+          license: '|| ( GPL-2 MIT )'
+          iuse: bindist curl doc +nss
+          required_use: 'bindist? ( nss )'
+          inherit:
+            - autotools
+          patches:
+            - liboauth-1.0.1-doxygen-out-of-tree.patch
+            - liboauth-1.0.3-openssl-1.1.patch
+            - liboauth-1.0.3-openssl-1.1_2.patch
+          rdepend: |
+            curl? ( net-misc/curl )
+            nss? ( dev-libs/nss )
+            !nss? (
+              dev-libs/openssl:0=
+              curl? ( || ( net-misc/curl[ssl,curl_ssl_openssl] net-misc/curl[-ssl] ) )
+            )
+          depend: |
+            ${RDEPEND}
+            doc? (
+              app-doc/doxygen
+              media-gfx/graphviz
+              media-fonts/freefont
+            )
+          bdepend: |
+            ${AUTOTOOLS_DEPEND}
+            virtual/pkgconfig
+          docs:
+            - AUTHORS
+            - ChangeLog
+            - LICENSE.OpenSSL
+            - README
+          body: |
+            src_prepare() {
+              default
+              eautoreconf
+            }
+
+            src_configure() {
+              local myeconfargs=(
+                --disable-static
+                $(use_enable !curl curl)
+                $(use_enable curl libcurl)
+                $(use_enable nss)
+              )
+              econf "${myeconfargs[@]}"
+            }
+
+            src_compile() {
+              default
+              if use doc ; then
+                # make sure fonts are found
+                export DOTFONTPATH="/usr/share/fonts/freefont"
+                emake dox
+              fi
+            }
+
+            src_install() {
+              use doc && HTML_DOCS=( doc/html/. )
+              default
+              find "${ED}" -name "*.la" -delete || die
+            }

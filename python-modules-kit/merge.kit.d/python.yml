@@ -98,11 +98,32 @@ target:
 
     # Package autogen with mark-devkit
     - pkg: dev-python/calver
+    # Cython 3.1
+    - pkg: dev-python/cython
+      conditions:
+        - '<dev-python/cython-3.2.0'
+    # Cython 3.2
+    - pkg: dev-python/cython
+      conditions:
+        - '<dev-python/cython-3.3.0'
+        - '>=dev-python/cython-3.2.0'
+    # Cython 3.3
+    - pkg: dev-python/cython
+      conditions:
+        - '>=dev-python/cython-3.3.0'
+        - '<dev-python/cython-3.4.0'
+    - pkg: dev-python/contourpy
     - pkg: dev-python/dependency-injector
     - pkg: dev-python/expandvars
     - pkg: dev-python/falcon
+    - pkg: dev-python/fonttools
     - pkg: dev-python/importlib_metadata
     - pkg: dev-python/jinja
     - pkg: dev-python/yarl
+    - pkg: dev-python/libvirt-python
+    - pkg: dev-python/matplotlib
+    - pkg: dev-python/pycairo
+    - pkg: dev-python/pygobject
+    - pkg: dev-python/pyparsing
     - pkg: dev-python/python-discovery
     - pkg: dev-python/propcache

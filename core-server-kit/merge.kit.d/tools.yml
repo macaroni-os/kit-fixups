@@ -38,7 +38,30 @@ target:
     - pkg: app-backup/restic
     - pkg: app-backup/rsnapshot
 
+    - pkg: app-emulation/aardvark-dns
+    - pkg: app-emulation/catatonit
+    - pkg: app-emulation/conmon
+    - pkg: app-emulation/containers-shortnames
     - pkg: app-emulation/containerd
+    - pkg: app-emulation/crun
+
+    # CRI-O Release 1.35
+    - pkg: app-emulation/cri-o
+      conditions:
+        - '<app-emulation/cri-o-1.36.0'
+        - '>=app-emulation/cri-o-1.35.0'
+
+    # CRI-O Release 1.36
+    - pkg: app-emulation/cri-o
+      conditions:
+        - '<app-emulation/cri-o-1.37.0'
+        - '>=app-emulation/cri-o-1.36.0'
+
+    # CRI-O Release 1.37
+    - pkg: app-emulation/cri-o
+      conditions:
+        - '<app-emulation/cri-o-1.38.0'
+        - '>=app-emulation/cri-o-1.37.0'
     - pkg: app-emulation/docker
     - pkg: app-emulation/docker-buildx
     - pkg: app-emulation/docker-cli
@@ -46,12 +69,17 @@ target:
     - pkg: app-emulation/docker-proxy
     - pkg: app-emulation/docker-registry
     - pkg: app-emulation/firecracker-bin
+    - pkg: app-emulation/fuse-overlayfs
     - pkg: app-emulation/incus
+    - pkg: app-emulation/netavark
+    - pkg: app-emulation/passt
+    - pkg: app-emulation/podman
     - pkg: app-emulation/qemu
     - pkg: app-emulation/runc
     - pkg: app-emulation/lxc
     - pkg: app-emulation/lxd
     - pkg: app-emulation/libvirt
+    - pkg: app-emulation/libvirt-glib
     - pkg: app-emulation/open-vm-tools
     - pkg: app-emulation/spice
     - pkg: app-emulation/spice-protocol

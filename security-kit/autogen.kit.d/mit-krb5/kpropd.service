@@ -1,0 +1,11 @@
+[Unit]
+Description=MIT Kerberos 5 kpropd
+After=network.target
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/conf.d/mit-krb5kpropd
+ExecStart=/usr/sbin/kpropd ${KPROPD_OPTS}
+
+[Install]
+WantedBy=multi-user.target

@@ -1720,3 +1720,148 @@ audit:
               chmod 0750 "${basedir}"/var/log/audit 2>/dev/null
               chmod 0640 "${basedir}"/etc/audit/{auditd.conf,audit*.rules*} 2>/dev/null
             }
+
+mit_krb5:
+  generator: builtin-github
+
+  defaults:
+    category: app-crypt
+    files_dir: "{{ .Values.pn }}"
+    template: ../../templates/simple.tmpl
+    github:
+      query: tags
+
+  packages:
+    - mit-krb5:
+        github:
+          user: krb5
+          repo: krb5
+          num_pages: 3
+        exclude:
+          - alpha
+          - beta
+          - '^20060525$'
+        transform:
+          - kind: string
+            match: 'krb5-'
+            replace: ''
+          - kind: string
+            match: '-final'
+            replace: ''
+        # The official release tarball is the only source shipping the
+        # pre-generated configure script and the pre-built HTML/PDF docs.
+        assets:
+          - name: 'krb5-{{ .Values.pv }}.tar.gz'
+            url: 'https://web.mit.edu/kerberos/dist/krb5/{{ regexReplaceAll "^(\\d+)\\.(\\d+).*$" .Values.pv "${1}.${2}" }}/krb5-{{ .Values.pv }}.tar.gz'
+        vars:
+          inherit:
+            - autotools
+            - python-any-r1
+            - systemd
+            - toolchain-funcs
+          python_compat: python3+
+          desc: MIT Kerberos V
+          homepage: https://web.mit.edu/kerberos/www/
+          license: "openafs-krb5-a BSD MIT OPENLDAP BSD-2 HPND BSD-4 ISC RSA CC-BY-SA-3.0 || ( BSD-2 GPL-2+ )"
+          iuse: cpu_flags_x86_aes doc +keyutils lmdb nls openldap +pkinit selinux +threads systemd xinetd
+          patches:
+            - mit-krb5-1.12_warn_cflags.patch
+            - mit-krb5_dont_create_rundir.patch
+            - mit-krb5-1.18.2-krb5-config.patch
+          s: '${WORKDIR}/krb5-{{ .Values.pv }}/src'
+          bdepend: |
+            ${PYTHON_DEPS}
+            virtual/yacc
+            cpu_flags_x86_aes? (
+              amd64? ( dev-lang/yasm )
+              x86? ( dev-lang/yasm )
+            )
+          rdepend: |
+            sys-fs/e2fsprogs
+            || ( dev-libs/libverto[libev] dev-libs/libverto[libevent] )
+            keyutils? ( sys-apps/keyutils:= )
+            lmdb? ( dev-db/lmdb:= )
+            nls? ( sys-devel/gettext )
+            openldap? ( net-nds/openldap:= )
+            pkinit? ( dev-libs/openssl:0= )
+            selinux? ( sec-policy/selinux-kerberos )
+            xinetd? ( sys-apps/xinetd )
+          depend: '${RDEPEND}'
+          body: |
+            src_prepare() {
+              default
+
+              # Make sure we always use the system copies.
+              rm -rf util/{et,ss,verto}
+              sed -i 's:^[[:space:]]*util/verto$::' configure.ac || die
+
+              eautoreconf
+            }
+            src_configure() {
+              ECONF_SOURCE="${S}" \
+              AR="$(tc-getAR)" \
+              WARN_CFLAGS="set" \
+              econf \
+                $(use_with openldap ldap) \
+                $(use_enable nls) \
+                $(use_enable pkinit) \
+                $(use_enable threads thread-support) \
+                $(use_with lmdb) \
+                $(use_with keyutils) \
+                --without-hesiod \
+                --enable-shared \
+                --with-system-et \
+                --with-system-ss \
+                --enable-dns-for-realm \
+                --enable-kdc-lookaside-cache \
+                --with-system-verto \
+                --disable-rpath
+            }
+            src_compile() {
+              emake -j1
+            }
+            src_install() {
+              emake \
+                DESTDIR="${D}" \
+                EXAMPLEDIR="/usr/share/doc/{{ .Values.pf }}/examples" \
+                install
+
+              keepdir /var/lib/krb5kdc
+
+              cd .. || die
+              dodoc README
+
+              if use doc ; then
+                dodoc -r doc/html
+                docinto pdf
+                dodoc doc/pdf/*.pdf
+              fi
+
+              if use systemd ; then
+                systemd_dounit "${FILESDIR}"/krb5kdc.service
+                systemd_dounit "${FILESDIR}"/kadmind.service
+                systemd_dounit "${FILESDIR}"/kpropd.service
+              else
+                newinitd "${FILESDIR}"/mit-krb5kdc.initd-r2 mit-krb5kdc
+                newinitd "${FILESDIR}"/mit-krb5kadmind.initd-r2 mit-krb5kadmind
+                newinitd "${FILESDIR}"/mit-krb5kpropd.initd-r2 mit-krb5kpropd
+              fi
+              newconfd "${FILESDIR}"/mit-krb5kadmind.confd mit-krb5kadmind
+              newconfd "${FILESDIR}"/mit-krb5kdc.confd mit-krb5kdc
+              newconfd "${FILESDIR}"/mit-krb5kpropd.confd mit-krb5kpropd
+
+              insinto /etc
+              newins "${ED}/usr/share/doc/{{ .Values.pf }}/examples/krb5.conf" krb5.conf.example
+              insinto /var/lib/krb5kdc
+              newins "${ED}/usr/share/doc/{{ .Values.pf }}/examples/kdc.conf" kdc.conf.example
+
+              if use openldap ; then
+                insinto /etc/openldap/schema
+                doins "${S}/plugins/kdb/ldap/libkdb_ldap/kerberos.schema"
+              fi
+
+              if use xinetd ; then
+                insinto /etc/xinetd.d
+                newins "${FILESDIR}/kpropd.xinetd" kpropd
+              fi
+            }

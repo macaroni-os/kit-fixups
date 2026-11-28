@@ -96,3 +96,76 @@ libsecret:
               )
               meson_src_configure
             }
+
+# app-crypt/sbsigntools — UEFI Secure Boot image signing/verification tools.
+# Upstream lives on kernel.org cgit: its tags page lists one snapshot tarball
+# per tag, so builtin-dirlisting tracks the release tags. The ccan helper
+# library is a git submodule and not part of the snapshot; the separate,
+# version-frozen tarball the tree has always used is pinned as a second asset.
+sbsigntools:
+  generator: builtin-dirlisting
+  generator_opts:
+    rate_limiter: "1"
+
+  defaults:
+    category: app-crypt
+    files_dir: "{{ .Values.pn }}"
+    template: ../../templates/simple.tmpl
+    dir:
+      url: https://git.kernel.org/pub/scm/linux/kernel/git/jejb/sbsigntools.git/refs/tags/
+      matcher: 'snapshot/sbsigntools-.*\.tar\.gz$'
+    # Snapshot root is sbsigntools-<version>/ (the default ${P}); the ccan
+    # tarball unpacks to ${WORKDIR}/lib/ccan (moved into ${S}/lib below).
+    assets:
+      - name: '{{ .Values.p }}.tar.gz'
+        url: 'https://git.kernel.org/pub/scm/linux/kernel/git/jejb/sbsigntools.git/snapshot/{{ .Values.p }}.tar.gz'
+      - name: 'sbsigntool-0.8-ccan.tar.gz'
+        url: 'https://dev.gentoo.org/~tamiko/distfiles/sbsigntool-0.8-ccan.tar.gz'
+    transform:
+      - kind: string
+        match: 'sbsigntools-'
+        replace: ''
+      - kind: string
+        match: '.tar.gz'
+        replace: ''
+    vars:
+      desc: Utilities for signing and verifying files for UEFI Secure Boot
+      homepage: https://git.kernel.org/pub/scm/linux/kernel/git/jejb/sbsigntools.git/
+      license: 'GPL-3 LGPL-3 LGPL-2.1 CC0-1.0'
+      inherit:
+        - autotools
+      rdepend: |
+        dev-libs/openssl:0=
+        sys-apps/util-linux
+      depend: |
+        ${RDEPEND}
+        sys-apps/help2man
+        sys-boot/gnu-efi
+        sys-libs/binutils-libs
+        virtual/pkgconfig
+      patches:
+        - sbsigntools-0.9.4-no-werror.patch
+      body: |
+        src_prepare() {
+          mv "${WORKDIR}"/lib/ccan "${S}"/lib || die "mv failed"
+          rmdir "${WORKDIR}"/lib || die "rmdir failed"
+
+          # configure.ac derives EFI_ARCH from uname(1); pin the Macaroni
+          # architecture mapping explicitly.
+          local iarch
+          case ${ARCH} in
+            amd64) iarch=x86_64 ;;
+            arm64) iarch=aarch64 ;;
+            ia64)  iarch=ia64 ;;
+            riscv) iarch=riscv64 ;;
+            x86)   iarch=ia32 ;;
+            *)     die "unsupported architecture: ${ARCH}" ;;
+          esac
+          sed -i "/^EFI_ARCH=/s:=.*:=${iarch}:" configure.ac || die
+
+          default
+          eautoreconf
+        }
+
+  packages:
+    - sbsigntools:

@@ -2120,3 +2120,91 @@ net_proxy_pkgs:
 
               find "${ED}" -type f -name '*.la' -delete || die
             }
+
+# app-crypt/xca — X Certificate and Key management, a Qt GUI for OpenSSL
+# keys, certificates, CSRs and smartcards (macaroni-os/mark-issues#1009).
+# The package was never in security-kit: the atom arrived there via the
+# kit-fixups commits cbacd2a47/2c53b2f4f ("Move app-crypt/xca from
+# desktop-kit to security-kit", 2025-10-10). The old-generation desktop-kit
+# served it from its own autogen (app-crypt/xca/xca-2.9.0.ebuild on the
+# mark-testing branch, bumped through 2025-04-08); this cluster restores
+# that service on the MARK tree. Upstream chris2511/xca publishes GitHub
+# releases titled "XCA <ver>" tagged RELEASE.<ver>; every release tag is
+# cross-checked against the tags endpoint, whose page size is 30:
+# RELEASE.2.9.0 only shows up on page 2 (the first page is filled with
+# CVS-era import/V.*/XCA.* tags). The generator walks num_pages - 1 pages:
+# 4 covers all 114 tags with room to grow.
+xca:
+  generator: builtin-github
+  defaults:
+    category: app-crypt
+    template: ../../templates/simple.tmpl
+    github:
+      user: chris2511
+      num_pages: 4
+    transform:
+      # Release titles are "XCA 2.9.0"; the version is the remainder.
+      - kind: string
+        match: 'XCA '
+        replace: ''
+    assets:
+      # Pin the source tarball; the Darwin .dmg, win64 .msi and portable
+      # .zip siblings cannot match.
+      - name: '{{ .Values.p }}.tar.gz'
+        matcher: '^{{ .Values.p }}\.tar\.gz$'
+    vars:
+      desc: A GUI to OpenSSL, RSA public keys, certificates, signing requests etc
+      homepage: https://hohnstaedt.de/xca/
+      license: BSD
+      inherit:
+        - cmake
+        - xdg-utils
+      iuse: doc
+      # Qt6 track (-DQTFIXEDVERSION=Qt6): upstream prefers Qt6 — 2.9.0's
+      # CMakeLists.txt:115 sets QTFIXEDVERSION to "Qt6 Qt5", Qt6 support
+      # landed in 2.5.0 and the official binaries are built with Qt 6.8.3
+      # (changelog). qtbase:6[gui] provides Widgets, [sql,sqlite] the
+      # database backend; qttools:6[assistant] provides Qt6::Help and
+      # qhelpgenerator; OpenSSL 3 is first-class (CMakeLists.txt:93).
+      rdepend: |
+        dev-libs/openssl:=
+        dev-qt/qtbase:6[gui,sql,sqlite]
+        dev-qt/qttools:6[assistant]
+      # qttools:6[linguist] provides Qt6::LinguistTools (lrelease for
+      # lang/*.ts); Qt6::Test comes from qtbase (testlib is always built)
+      # and builds testxca, which the default make always compiles (it is
+      # never installed).
+      depend: |
+        ${RDEPEND}
+        dev-qt/qttools:6[linguist]
+      bdepend: 'doc? ( dev-python/sphinx )'
+      body: |
+        src_configure() {
+          local mycmakeargs=(
+            -DQTFIXEDVERSION=Qt6
+          )
+          # The sphinx docs are automagic upstream (find_program SPHINX) and
+          # the in-app QtHelp manual is only generated when sphinx-build is
+          # found, so pin the choice through the doc USE instead of host
+          # state; strings ending in -NOTFOUND are false in cmake if().
+          use doc || mycmakeargs+=( -DSPHINX=SPHINX-NOTFOUND )
+          cmake_src_configure
+        }
+        src_install() {
+          cmake_src_install
+          # console mode is selected by argv[0] (lib/arguments.cpp:318)
+          dosym xca /usr/bin/xca-console
+        }
+        pkg_postinst() {
+          xdg_icon_cache_update
+          xdg_desktop_database_update
+          xdg_mimeinfo_database_update
+        }
+        pkg_postrm() {
+          xdg_icon_cache_update
+          xdg_desktop_database_update
+          xdg_mimeinfo_database_update
+        }
+
+  packages:
+    - xca:

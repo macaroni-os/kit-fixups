@@ -2290,3 +2290,86 @@ lkrg:
               einfo "MODULE_UNLOAD enabled, PREEMPT_RT disabled and STACKTRACE enabled."
               einfo "These options belong to the kernel that loads LKRG, not to the kernel used to build it."
             }
+
+keyutils:
+  generator: builtin-dirlisting
+
+  defaults:
+    category: sys-apps
+    files_dir: "{{ .Values.pn }}"
+    template: ../../templates/simple.tmpl
+    dir:
+      url: https://git.kernel.org/pub/scm/linux/kernel/git/dhowells/keyutils.git/refs/tags/
+      matcher: 'snapshot/keyutils-[0-9.]+\.tar\.gz$'
+    transform:
+      - kind: string
+        match: 'keyutils-'
+        replace: ''
+      - kind: string
+        match: '.tar.gz'
+        replace: ''
+
+  packages:
+    - keyutils:
+        assets:
+          - name: 'keyutils-{{ .Values.pv }}.tar.gz'
+            url: 'https://git.kernel.org/pub/scm/linux/kernel/git/dhowells/keyutils.git/snapshot/keyutils-{{ .Values.pv }}.tar.gz'
+        vars:
+          desc: Linux Key Management Utilities
+          homepage: https://git.kernel.org/pub/scm/linux/kernel/git/dhowells/keyutils.git
+          license: 'GPL-2 LGPL-2.1'
+          iuse: static static-libs
+          inherit:
+            - toolchain-funcs
+            - usr-ldscript
+          depend: "sys-kernel/linux-headers"
+          patches:
+            - keyutils-1.6-makefile-fixup.patch
+            - keyutils-1.5.10-disable-tests.patch
+            - keyutils-1.6.3-fix-rpmspec-check.patch
+          docs:
+            - README
+          body: |
+            src_prepare() {
+              default
+
+              # The lsb check is useless, so avoid spurious command not found messages.
+              sed -i -e 's,lsb_release,:,' tests/prepare.inc.sh || die
+            }
+            src_compile() {
+              tc-export AR CC CXX
+              sed -i \
+                -e "1iRPATH = $(usex static -static '')" \
+                -e '/^C.*FLAGS/s|:=|+=|' \
+                -e 's:-Werror::' \
+                -e '/^BUILDFOR/s:=.*:=:' \
+                -e "/^LIBDIR/s:=.*:= /usr/$(get_libdir):" \
+                -e '/^USRLIBDIR/s:=.*:=$(LIBDIR):' \
+                -e '/^NO_ARLIB/d' \
+                Makefile || die
+
+              # We need the static lib in order to statically link programs.
+              if use static ; then
+                export NO_ARLIB=0
+                # Hack the progs to depend on the static lib instead.
+                sed -i \
+                  -e '/^.*:.*[$](DEVELLIB)$/s:$(DEVELLIB):$(ARLIB) $(SONAME):' \
+                  Makefile || die
+              else
+                export NO_ARLIB=$(usex static-libs 0 1)
+              fi
+              emake
+            }
+            src_install() {
+              # Possibly undo the setting for USE=static (see src_compile).
+              export NO_ARLIB=$(usex static-libs 0 1)
+
+              default
+              use static || gen_usr_ldscript -a keyutils
+            }
+            pkg_postinst() {
+              einfo "keyutils requires CONFIG_KEYS in the kernel you are running;"
+              einfo "Diffie-Hellman operations additionally require"
+              einfo "CONFIG_KEY_DH_OPERATIONS (Linux >= 4.7)."
+              einfo "The kernel used to build the package is irrelevant."
+            }

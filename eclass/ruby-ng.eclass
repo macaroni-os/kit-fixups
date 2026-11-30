@@ -116,9 +116,9 @@ ruby_implementation_depend() {
 _ruby_get_all_impls() {
 	local i
 	local found_one=0
-	local BACKUP_RUBY=ruby30
+	local BACKUP_RUBY=ruby31
 	# like in ruby-single.eclass, we will fall back to ruby26 if we do not find a valid imp.
-	for target in ruby32 ruby31 ruby30 ruby27; do
+	for target in ruby34 ruby33 ruby32 ruby31 ruby30 ruby27; do
 		# ^^ outer loop because it defines the ordering with 'preferred' version coming first.
 		for implementation in ${USE_RUBY}; do
 			[ "$implementation" != "$target" ] && continue
@@ -232,17 +232,6 @@ ruby_add_rdepend() {
 	local dependency=$(_ruby_atoms_samelib "$1")
 
 	RDEPEND="${RDEPEND} $dependency"
-
-	# Add the dependency as a test-dependency since we're going to
-	# execute the code during test phase.
-	case ${EAPI} in
-		4|5|6) DEPEND="${DEPEND} test? ( ${dependency} )" ;;
-		*) BDEPEND="${BDEPEND} test? ( ${dependency} )" ;;
-	esac
-	if ! has test "$IUSE"; then
-		IUSE+=" test"
-		RESTRICT+=" !test? ( test )"
-	fi
 }
 
 # @FUNCTION: ruby_add_bdepend
@@ -357,6 +346,8 @@ ruby_implementations_depend() {
 	done
 	echo "${depend}"
 }
+
+_ruby_expand_use_ruby
 
 IUSE+=" $(ruby_get_iuse)"
 # If you specify RUBY_OPTIONAL you also need to take care of

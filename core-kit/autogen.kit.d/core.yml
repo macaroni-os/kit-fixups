@@ -1386,7 +1386,13 @@ core_dirlisting:
               java-pkg-opt-2_pkg_preinst
             }
 
-          depend: |
+          # simple.tmpl emits RDEPEND before DEPEND, so `${DEPEND}` inside
+          # rdepend renders empty. That silently dropped dev-libs/libxml2 (and
+          # the other runtime libs) from gettext's RDEPEND, so libgettextsrc
+          # failed to load libxml2.so.16 on binary releases (mark-issues#1041).
+          # Use the house pattern (cf. the libxml2 block): literal rdepend and
+          # depend: ${RDEPEND}.
+          rdepend: |
             virtual/libiconv
             virtual/libintl
             dev-libs/libxml2
@@ -1394,14 +1400,13 @@ core_dirlisting:
             acl? ( virtual/acl )
             ncurses? ( sys-libs/ncurses )
             java? ( virtual/jdk )
+            git? ( dev-vcs/git )
+          depend: |
+            ${RDEPEND}
           bdepend: |
             git? (  dev-vcs/git )
           pdepend: |
             emacs? ( app-emacs/po-mode )
-          rdepend: |
-            ${DEPEND}
-            git? (  dev-vcs/git )
-            java? ( virtual/jdk )
           inherit:
             - libtool
             - java-pkg-opt-2

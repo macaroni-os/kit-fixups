@@ -6,6 +6,9 @@ EAPI={{ .Values.eapi | default "7" }}
 {{- if .Values.python_compat | default false }}
 PYTHON_COMPAT=( {{ .Values.python_compat }} )
 {{- end }}
+{{- if .Values.use_ruby | default false }}
+USE_RUBY="{{ .Values.use_ruby }}"
+{{- end }}
 {{- if .Values.extra_envs | default false }}
 {{- range $p := .Values.extra_envs }}
 {{ $p }}

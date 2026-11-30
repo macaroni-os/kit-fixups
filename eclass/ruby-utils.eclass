@@ -75,6 +75,14 @@ _ruby_implementation_depend() {
 			rubypn="dev-lang/ruby"
 			rubyslot=":3.2"
 			;;
+		ruby33)
+			rubypn="dev-lang/ruby"
+			rubyslot=":3.3"
+			;;
+		ruby34)
+			rubypn="dev-lang/ruby"
+			rubyslot=":3.4"
+			;;
 		ree18)
 			rubypn="dev-lang/ruby-enterprise"
 			rubyslot=":1.8"
@@ -94,6 +102,55 @@ _ruby_implementation_depend() {
 }
 
 
+
+_RUBY_ALL_IMPLS="ruby34 ruby33 ruby32 ruby31 ruby30 ruby27"
+
+# @ECLASS-VARIABLE: RUBY3_TARGETS
+# @INTERNAL
+# @DESCRIPTION:
+# The Ruby 3 implementations supported by the mark tree. ruby3+ is
+# resolved against this list and filtered, so the ebuild metadata only
+# exposes implementations that the tree can actually provide.
+RUBY3_TARGETS="${RUBY3_TARGETS:-ruby31 ruby33 ruby34}"
+
+# @FUNCTION: _ruby_expand_use_ruby
+# @INTERNAL
+# @DESCRIPTION:
+# Expand the ruby3+ and ruby3_<minor>+ meta targets accepted in USE_RUBY
+# into the concrete implementations from RUBY3_TARGETS, then filter the
+# result against the supported list. This mirrors the python3+ handling
+# of python-utils-r1.
+_ruby_expand_use_ruby() {
+	local t min u res= out=
+
+	for t in ${USE_RUBY:-ruby3+}; do
+		case "${t}" in
+			ruby3+)
+				for u in ${_RUBY_ALL_IMPLS}; do
+					[[ ${u} == ruby3* ]] && res+=" ${u}"
+				done
+				;;
+			ruby3_*+)
+				min="${t#ruby3_}"
+				min="${min%+}"
+				for u in ${_RUBY_ALL_IMPLS}; do
+					[[ ${u} == ruby3* ]] || continue
+					[[ ${u#ruby3_} -ge ${min} ]] 2>/dev/null && res+=" ${u}"
+				done
+				;;
+			*)
+				res+=" ${t}"
+				;;
+		esac
+	done
+
+	# Keep the supported targets only and drop duplicates.
+	for u in ${res}; do
+		has "${u}" ${RUBY3_TARGETS} || continue
+		has "${u}" ${out} || out+=" ${u}"
+	done
+	USE_RUBY="${out# }"
+}
 
 _RUBY_UTILS=1
 fi

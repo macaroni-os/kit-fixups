@@ -1,3 +1,8 @@
+global_settings:
+  defaults:
+    vars:
+      go_minver: 1.26.0
+
 macaroni:
   generator: builtin-github
   template:
@@ -11,13 +16,12 @@ macaroni:
       license: GPL-3
     github:
       user: macaroni-os
-      query: releases
 
   packages:
     - mark-devkit:
         vars:
           depend: |
-            >=dev-lang/go-1.24.0
+            >=dev-lang/go-{{ .Values.go_minver }}
           ldflags_ns: cmd
           enable_compression: true
           homepage: https://github.com/macaroni-os/mark-devkit
@@ -28,7 +32,7 @@ macaroni:
           ldflags_ns: pkg/devkit
           enable_compression: true
           depend: |
-            >=dev-lang/go-1.24.0
+            >=dev-lang/go-{{ .Values.go_minver }}
           homepage: https://github.com/macaroni-os/anise-repo-devkit
           desc: Anise Repository Development Kit Knife
 
@@ -111,8 +115,42 @@ macaroni:
         vars:
           enable_compression: true
           bdepend: |
-            >=dev-lang/go-1.24.0
+            >=dev-lang/go-{{ .Values.go_minver }}
           ldflags_ns: cmd
+
+
+macaroni_simple:
+  generator: builtin-github
+  template:
+    engine: helm
+
+  defaults:
+    category: app-admin
+    template: ../../templates/simple-github.tmpl
+    github:
+      user: macaroni-os
+      query: tags
+
+  packages:
+
+    - entities-catalog:
+        vars:
+          depend: |
+            app-shells/bash
+            || (
+              app-misc/jq
+              app-misc/jq-bin
+            )
+            app-misc/yq3-bin
+
+          body: |
+            src_compile() {
+              :
+            }
+            src_install() {
+              TARGET_DIR="${ED}"/usr/share/macaroni/entities/ \
+                bash scripts/generator.sh
+            }
 
 geaaru_tools:
   generator: builtin-github
@@ -128,7 +166,6 @@ geaaru_tools:
       ldflags_ns: cmd
     github:
       user: geaaru
-      query: releases
 
   packages:
     - anise:

@@ -169,3 +169,62 @@ sbsigntools:
 
   packages:
     - sbsigntools:
+
+rhash:
+  generator: builtin-github
+
+  defaults:
+    category: app-crypt
+    files_dir: "{{ .Values.pn }}"
+    template: ../../templates/simple-github.tmpl
+    github:
+      query: tags
+
+  packages:
+    - rhash:
+        github:
+          user: rhash
+          repo: RHash
+          match: '^v[0-9]+\.[0-9]+\.[0-9]+$'
+        vars:
+          desc: Console utility and library for computing and verifying file hash sums
+          homepage: https://rhash.sourceforge.net/
+          # Upstream relicensed from MIT to the BSD Zero Clause License in 1.3.9.
+          license: 0BSD
+          iuse: debug nls ssl static-libs
+          inherit:
+            - toolchain-funcs
+          rdepend: |
+            ssl? ( dev-libs/openssl:0= )
+          depend: '${RDEPEND}'
+          bdepend: |
+            nls? ( sys-devel/gettext )
+          body: |
+            src_configure() {
+              local myconf=(
+                --target="${CHOST}"
+                --cc="$(tc-getCC)"
+                --ar="$(tc-getAR)"
+                --extra-cflags="${CFLAGS}"
+                --extra-ldflags="${LDFLAGS}"
+                --prefix=/usr
+                --libdir=/usr/$(get_libdir)
+                --sysconfdir=/etc
+                --disable-openssl-runtime
+                --disable-static
+                --enable-lib-shared
+                $(use_enable debug)
+                $(use_enable nls gettext)
+                $(use_enable ssl openssl)
+                $(use_enable static-libs lib-static)
+              )
+              ./configure "${myconf[@]}" || die "configure failed"
+            }
+
+            src_install() {
+              # -j1 needed due to race condition.
+              emake DESTDIR="${D}" -j1 \
+                install{,-lib-headers,-pkg-config} \
+                $(use nls && echo install-gmo) \
+                install-lib-so-link
+            }

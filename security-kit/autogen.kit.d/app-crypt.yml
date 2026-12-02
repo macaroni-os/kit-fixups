@@ -228,3 +228,50 @@ rhash:
                 $(use nls && echo install-gmo) \
                 install-lib-so-link
             }
+
+tpm2-totp:
+  generator: builtin-github
+  defaults:
+    category: app-crypt
+    template: ../../templates/simple.tmpl
+    files_dir: '{{ .Values.pn }}'
+    github:
+      user: tpm2-software
+    assets:
+      - name: '{{ .Values.p }}.tar.gz'
+        matcher: '^{{ .Values.p }}\.tar\.gz$'
+
+    revision: 1
+    vars:
+      desc: Attest the trustworthiness of a device against a human using time-based OTP
+      homepage: https://github.com/tpm2-software/tpm2-totp
+      license: BSD
+      iuse: plymouth
+      patches:
+        - tpm2-totp-0.3.0-Remove-bogus-value-from-Makefile.am
+      rdepend: |
+        app-crypt/tpm2-tss:=
+        media-gfx/qrencode
+        plymouth? ( sys-boot/plymouth )
+      depend: '${RDEPEND}'
+      bdepend: |
+        virtual/pkgconfig
+      inherit:
+        - autotools
+      body: |
+        src_prepare() {
+          default
+          eautoreconf
+        }
+        src_configure() {
+          # --disable-defaultflags: keep upstream from overriding CFLAGS
+          econf --disable-static --disable-defaultflags $(use_enable plymouth)
+        }
+        src_install() {
+          default
+          # no static archives
+          find "${ED}" -name '*.la' -delete || die
+        }
+
+  packages:
+    - tpm2-totp:

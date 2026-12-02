@@ -275,3 +275,53 @@ tpm2-totp:
 
   packages:
     - tpm2-totp:
+
+p11-kit:
+  generator: builtin-github
+  defaults:
+    category: app-crypt
+    template: ../../templates/simple.tmpl
+    github:
+      user: p11-glue
+    assets:
+      - name: '{{ .Values.p }}.tar.xz'
+        matcher: '^{{ .Values.p }}\.tar\.xz$'
+
+    vars:
+      desc: Provides a standard configuration setup for installing PKCS#11
+      homepage: https://p11-glue.github.io/p11-glue/p11-kit.html https://github.com/p11-glue/p11-kit
+      license: MIT
+      iuse: +asn1 debug doc +libffi +trust
+      required_use: 'trust? ( asn1 )'
+      # Upstream floors are libtasn1 2.3 and libffi 3.0.0
+      # (configure.ac:305/325); the tree serves 4.21.0 and 3.5.2, so plain
+      # atoms carry the same semantics as the tree's >= bounds.
+      rdepend: |
+        asn1? ( dev-libs/libtasn1 )
+        libffi? ( dev-libs/libffi )
+        trust? ( app-misc/ca-certificates )
+      depend: '${RDEPEND}'
+      bdepend: |
+        virtual/pkgconfig
+        doc? ( dev-util/gtk-doc )
+      body: |
+        src_configure() {
+          # the trust module reads the system CA bundle
+          ECONF_SOURCE="${S}" econf \
+            $(use_enable trust trust-module) \
+            $(use_with trust trust-paths /etc/ssl/certs/ca-certificates.crt) \
+            $(use_enable debug) \
+            $(use_enable doc) \
+            $(use_with libffi) \
+            $(use_with asn1 libtasn1)
+        }
+        src_install() {
+          default
+          einstalldocs
+
+          # no libtool archives; pkcs11 modules are dlopened by path
+          find "${ED}" -name '*.la' -delete || die
+        }
+
+  packages:
+    - p11-kit:

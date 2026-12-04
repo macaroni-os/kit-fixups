@@ -171,6 +171,7 @@ ai_github:
               dev-util/nvidia-nccl
             )
           depend: '${RDEPEND}'
+          restrict: 'network-sandbox'
           # It seems that trying to set this flags
           # breaks cmake. An upstream bug?
           #  -DGGML_CUDA=$(usex cuda ON OFF)
@@ -250,13 +251,13 @@ ai_github:
                 done
                 if [[ ${#cuda_archs[@]} -gt 0 || ${#cuda_dropped[@]} -gt 0 ]] ; then
                   if [[ ${#cuda_dropped[@]} -gt 0 ]] ; then
-                    ewarn "Dropping CUDA architectures unsupported by the installed toolkit (major ${cuda_major:-unknown}): $(join ' ' "${cuda_dropped[@]}")"
+                    ewarn "Dropping CUDA architectures unsupported by the installed toolkit (major ${cuda_major:-unknown}): $(IFS=' '; printf '%s' "${cuda_dropped[*]}")"
                   fi
                   if [[ ${#cuda_archs[@]} -eq 0 ]] ; then
                     die "all enabled cuda_sm_* flags are unsupported by the installed CUDA toolkit; enable flags matching your card, or override with MYCMAKEARGS=\"-DCMAKE_CUDA_ARCHITECTURES=...\""
                   fi
                   mycmakeargs+=(
-                    -DCMAKE_CUDA_ARCHITECTURES="$(join ';' "${cuda_archs[@]}")"
+                    -DCMAKE_CUDA_ARCHITECTURES="$(IFS=';'; printf '%s' "${cuda_archs[*]}")"
                   )
                 fi
                 mycmakeargs+=(

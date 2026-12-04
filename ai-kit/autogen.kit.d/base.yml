@@ -182,6 +182,7 @@ ai_github:
               enewuser ollama -1 -1 /var/lib/ollama ollama
             }
             src_configure() {
+              local cuda_threads="${NVCC_THREADS:-1}"
               addpredict /proc/self/task
               local mycmakeargs=()
               if use clang ; then
@@ -260,6 +261,7 @@ ai_github:
                 fi
                 mycmakeargs+=(
                   -DGGML_CUDA_NCCL=$(usex nccl ON OFF)
+                  -DCMAKE_CUDA_FLAGS="-Wno-deprecated-gpu-targets --threads=${cuda_threads}"
                 )
               fi
               cmake_src_configure

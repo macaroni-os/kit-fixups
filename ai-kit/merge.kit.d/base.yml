@@ -27,7 +27,11 @@ target:
   atoms:
     - pkg: app-ai/ollama
     - pkg: app-ai/llama-cpp:0
+      conditions:
+        - '>app-ai/llama-cpp-0.1.0:0'
     - pkg: app-ai/llama-cpp:snapshot
+      conditions:
+        - '<app-ai/llama-cpp-0.1.0:snapshot'
 
     - pkg: app-ai/docker-agent
     - pkg: app-ai/docker-model
@@ -40,3 +44,6 @@ target:
     - pkg: app-ai/codex
     - pkg: app-ai/codex-bin
     - pkg: app-ai/claude-code-bin
+    - pkg: app-ai/strata
+    - pkg: app-ai/maya
+    - pkg: app-ai/strata-bin

@@ -1,0 +1,1291 @@
+# Autogen specs for the ruby-kit stack.
+# Versions are tracked upstream; selectors keep the packaged
+# major tracks (and thus the ebuild SLOT semantics).
+
+ruby:
+  generator: builtin-dirlisting
+  defaults:
+    category: dev-lang
+    template: ../../templates/simple.tmpl
+    dir:
+      url: https://cache.ruby-lang.org/pub/ruby/3.1/
+      matcher: ruby-3\.1\.[0-9]+\.tar\.xz$
+      exclude: preview|rc
+    transform:
+    - kind: string
+      match: ruby-
+      replace: ''
+    - kind: string
+      match: .tar.xz
+      replace: ''
+    vars:
+      desc: A dynamic, interpreted, object-oriented programming language
+      homepage: https://www.ruby-lang.org/
+      license: '|| ( Ruby-BSD BSD-2 )'
+      iuse: berkdb debug doc examples gdbm ipv6 jemalloc jit +rdoc socks5 +ssl static-libs systemtap tk xemacs
+      inherit:
+      - autotools
+      - flag-o-matic
+      s: ${WORKDIR}/ruby-{{ .Values.version }}
+      rdepend: |-
+        berkdb? ( sys-libs/db:= )
+          gdbm? ( sys-libs/gdbm:= )
+          jemalloc? ( dev-libs/jemalloc:= )
+          jit? ( || ( sys-devel/gcc:* sys-devel/clang:* ) )
+          ssl? (
+            dev-libs/openssl:0=
+          )
+          socks5? ( >=net-proxy/dante-1.1.13 )
+          systemtap? ( dev-util/systemtap )
+          tk? (
+            dev-lang/tcl:0=[threads]
+            dev-lang/tk:0=[threads]
+          )
+          dev-libs/libyaml
+          dev-libs/libffi:=
+          sys-libs/readline:0=
+          sys-libs/zlib
+          >=app-eselect/eselect-ruby-20201225
+      depend: ${RDEPEND}
+      pdepend: |-
+        >=dev-ruby/debug-1.6.3[ruby_targets_ruby31]
+          >=dev-ruby/irb-1.5.0[ruby_targets_ruby31]
+          >=dev-ruby/matrix-0.4.2[ruby_targets_ruby31]
+          >=dev-ruby/minitest-5.15.0[ruby_targets_ruby31]
+          >=dev-ruby/net-ftp-0.1.3[ruby_targets_ruby31]
+          >=dev-ruby/net-imap-0.2.3[ruby_targets_ruby31]
+          >=dev-ruby/net-pop-0.1.1[ruby_targets_ruby31]
+          >=dev-ruby/net-smtp-0.3.1[ruby_targets_ruby31]
+          >=dev-ruby/power_assert-2.0.1[ruby_targets_ruby31]
+          >=dev-ruby/prime-0.1.2[ruby_targets_ruby31]
+          >=dev-ruby/rake-13.0.6[ruby_targets_ruby31]
+          >=dev-ruby/rbs-2.1.0[ruby_targets_ruby31]
+          >=dev-ruby/rexml-3.2.5[ruby_targets_ruby31]
+          >=dev-ruby/rss-0.2.9[ruby_targets_ruby31]
+          >=dev-ruby/test-unit-3.5.3[ruby_targets_ruby31]
+          >=dev-ruby/typeprof-0.12.2[ruby_targets_ruby31]
+          >=virtual/rubygems-17[ruby_targets_ruby31]
+          >=dev-ruby/bundler-2.3.3[ruby_targets_ruby31]
+          >=dev-ruby/did_you_mean-1.6.1[ruby_targets_ruby31]
+          >=dev-ruby/json-2.6.1[ruby_targets_ruby31]
+          rdoc? ( >=dev-ruby/rdoc-6.4.0[ruby_targets_ruby31] )
+          xemacs? ( app-xemacs/ruby-modes )
+      extra_envs:
+      - MY_SUFFIX="{{ .Values.my_suffix }}"
+      - RUBYVERSION="{{ .Values.rubyversion }}"
+      body: |
+        src_prepare() {
+          sed -i -e "s|Gem.default_dir|ENV['GEM_DESTDIR']|g" tool/rbinstall.rb || die
+
+          einfo "Unbundling gems..."
+          cd "$S"
+          # Remove bundled gems that we will install via PDEPEND, bug 539700
+          rm -fr gems/* || die
+          touch gems/bundled_gems || die
+          # Don't install CLI tools since they will clash with the gem
+          rm -f bin/{racc,racc2y,y2racc} || die
+          sed -i -e '/executables/ s:^:#:' lib/racc/racc.gemspec || die
+
+          einfo "Removing bundled libraries..."
+          rm -fr ext/fiddle/libffi-3.2.1 || die
+
+          if use prefix ; then
+            # Fix hardcoded SHELL var in mkmf library
+            sed -i -e "s#\(SHELL = \).*#\1${EPREFIX}/bin/sh#" lib/mkmf.rb || die
+          fi
+
+          eapply_user
+          eautoreconf
+        }
+
+        src_configure() {
+          local modules= myconf=
+
+          # -fomit-frame-pointer makes ruby segfault, see bug #150413.
+          filter-flags -fomit-frame-pointer
+          # In many places aliasing rules are broken; play it safe
+          # as it's risky with newer compilers to leave it as it is.
+          append-flags -fno-strict-aliasing
+
+          # Socks support via dante
+          if use socks5 ; then
+            # Socks support can't be disabled as long as SOCKS_SERVER is
+            # set and socks library is present, so need to unset
+            # SOCKS_SERVER in that case.
+            unset SOCKS_SERVER
+          fi
+
+          # Increase GC_MALLOC_LIMIT if set (default is 8000000)
+          if [ -n "${RUBY_GC_MALLOC_LIMIT}" ] ; then
+            append-flags "-DGC_MALLOC_LIMIT=${RUBY_GC_MALLOC_LIMIT}"
+          fi
+
+          # ipv6 hack, bug 168939. Needs --enable-ipv6.
+          use ipv6 || myconf="${myconf} --with-lookup-order-hack=INET"
+
+          # Determine which modules *not* to build depending in the USE flags.
+          if ! use berkdb ; then
+            modules="${modules},dbm"
+          fi
+          if ! use gdbm ; then
+            modules="${modules},gdbm"
+          fi
+          if ! use ssl ; then
+            modules="${modules},openssl"
+          fi
+          if ! use tk ; then
+            modules="${modules},tk"
+          fi
+
+          # Provide an empty LIBPATHENV because we disable rpath but we do not
+          # need LD_LIBRARY_PATH by default since that breaks USE=multitarget
+          # #564272
+          INSTALL="${EPREFIX}/usr/bin/install -c" LIBPATHENV="" econf \
+            --program-suffix=${MY_SUFFIX} \
+            --with-soname=ruby${MY_SUFFIX} \
+            --with-readline-dir="${EPREFIX}"/usr \
+            --enable-shared \
+            --enable-pthread \
+            --disable-rpath \
+            --with-out-ext="${modules}" \
+            $(use_with jemalloc jemalloc) \
+            $(use_enable jit jit-support ) \
+            $(use_enable socks5 socks) \
+            $(use_enable systemtap dtrace) \
+            $(use_enable doc install-doc) \
+            --enable-ipv6 \
+            $(use_enable static-libs static) \
+            $(use_enable static-libs install-static-library) \
+            $(use_with static-libs static-linked-ext) \
+            $(use_enable debug) \
+            ${myconf} \
+            --enable-option-checking=no
+
+          # Makefile is broken because it lacks -ldl
+          rm -rf ext/-test-/popen_deadlock || die
+        }
+
+        src_compile() {
+          emake V=1 EXTLDFLAGS="${LDFLAGS}" MJIT_CFLAGS="${CFLAGS}" MJIT_OPTFLAGS="" MJIT_DEBUGFLAGS=""
+        }
+
+        src_install() {
+          # Remove the remaining bundled gems. We do this late in the process
+          # since they are used during the build to e.g. create the
+          # documentation.
+          einfo "Removing default gems before installation"
+          rm -rf ext/json || die
+          rm -rf lib/bundler* lib/rdoc/rdoc.gemspec || die
+
+          # Ruby is involved in the install process, we don't want interference here.
+          unset RUBYOPT
+
+          local MINIRUBY=$(echo -e 'include Makefile\ngetminiruby:\n\t@echo $(MINIRUBY)'|make -f - getminiruby)
+
+          LD_LIBRARY_PATH="${S}:${ED}/usr/$(get_libdir)${LD_LIBRARY_PATH+:}${LD_LIBRARY_PATH}"
+
+          RUBYLIB="${S}:${ED}/usr/$(get_libdir)/ruby/${RUBYVERSION}"
+          for d in $(find "${S}/ext" -type d) ; do
+            RUBYLIB="${RUBYLIB}:$d"
+          done
+          export LD_LIBRARY_PATH RUBYLIB
+
+          # Create directory for the default gems
+          local gem_home="${EPREFIX}/usr/$(get_libdir)/ruby/gems/${RUBYVERSION}"
+          mkdir -p "${D}/${gem_home}" || die "mkdir gem home failed"
+
+          emake V=1 DESTDIR="${D}" GEM_DESTDIR=${gem_home} install
+
+          # Remove installed rubygems and rdoc copy
+          rm -rf "${ED}/usr/$(get_libdir)/ruby/${RUBYVERSION}/rubygems" || die "rm rubygems failed"
+          rm -rf "${ED}/usr/bin/"gem"${MY_SUFFIX}" || die "rm rdoc bins failed"
+          rm -rf "${ED}/usr/$(get_libdir)/ruby/${RUBYVERSION}"/rdoc* || die "rm rdoc failed"
+          rm -rf "${ED}/usr/bin/"{bundle,bundler,ri,rdoc}"${MY_SUFFIX}" || die "rm rdoc bins failed"
+
+          if use doc; then
+            emake DESTDIR="${D}" GEM_DESTDIR=${gem_home} install-doc
+          fi
+
+          if use examples; then
+            dodoc -r sample
+          fi
+
+          dodoc ChangeLog NEWS.md README*
+
+        }
+
+        pkg_postinst() {
+          if [[ ! -n $(readlink "${EROOT}"/usr/bin/ruby) ]] ; then
+            eselect ruby set ruby${MY_SUFFIX}
+          fi
+
+          elog
+          elog "To switch between available Ruby profiles, execute as root:"
+          elog "\teselect ruby set ruby(27|30|31|32|...)"
+          elog
+        }
+
+        pkg_postrm() {
+          eselect ruby cleanup
+        }
+  packages:
+  - ruby:
+      selector:
+      - '>=3.1.5'
+      vars:
+        slot: '3.1'
+        my_suffix: '31'
+        rubyversion: 3.1.0
+dev-ruby-gems:
+  generator: builtin-json
+  defaults:
+    category: dev-ruby
+    template: ../../templates/simple.tmpl
+    json:
+      url: https://rubygems.org/api/v1/versions/{{ .Values.pn }}.json
+      version_filter: $[*].number
+    vars:
+      inherit:
+      - ruby-fakegem
+      use_ruby: ruby3+
+  packages:
+  - bundler:
+      selector:
+      - <3.0.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: Manage your Ruby application's gem dependencies
+        homepage: https://github.com/rubygems/rubygems
+        license: MIT
+        slot: '2'
+        iuse: -doc
+        rdepend: |-
+          dev-vcs/git
+          !<dev-ruby/bundler-1.17.3-r1:0
+          virtual/rubygems
+        extra_envs:
+        - RUBY_FAKEGEM_EXTRADOC="README.md CHANGELOG.md"
+        - RUBY_FAKEGEM_BINDIR="exe"
+      assets:
+      - name: '{{ .Values.pn }}-{{ .Values.version }}.gem'
+        url: https://rubygems.org/downloads/{{ .Values.pn }}-{{ .Values.version }}.gem
+  - did_you_mean:
+      selector:
+      - <2.0.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: The gem that has been saving people from typos since 2014
+        homepage: https://github.com/yuki24/did_you_mean
+        license: MIT
+        slot: '2.6'
+        extra_envs:
+        - RUBY_FAKEGEM_RECIPE_DOC=""
+        - RUBY_FAKEGEM_EXTRADOC="CHANGELOG.md README.md"
+        body: |
+          all_ruby_prepare() {
+            sed -i -e '/bundler/ s:^:#:' Rakefile || die
+          }
+      assets:
+      - name: '{{ .Values.pn }}-{{ .Values.version }}.gem'
+        url: https://rubygems.org/downloads/{{ .Values.pn }}-{{ .Values.version }}.gem
+  - kpeg:
+      selector:
+      - <2.0.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: A simple PEG library for Ruby
+        homepage: https://github.com/evanphx/kpeg
+        license: MIT
+        slot: '1'
+      assets:
+      - name: '{{ .Values.pn }}-{{ .Values.version }}.gem'
+        url: https://rubygems.org/downloads/{{ .Values.pn }}-{{ .Values.version }}.gem
+  - minitest:
+      selector:
+      - <6.0.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: minitest provides a complete suite of testing facilities supporting TDD, BDD, mocking, and benchmarking
+        homepage: https://github.com/seattlerb/minitest
+        license: MIT
+        slot: '5'
+        iuse: doc
+        extra_envs:
+        - RUBY_FAKEGEM_DOCDIR="doc"
+        - RUBY_FAKEGEM_EXTRADOC="History.rdoc README.rdoc"
+      assets:
+      - name: '{{ .Values.pn }}-{{ .Values.version }}.gem'
+        url: https://rubygems.org/downloads/{{ .Values.pn }}-{{ .Values.version }}.gem
+  - psych:
+      selector:
+      - <6.0.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: 'A libyaml wrapper for Ruby '
+        homepage: https://github.com/ruby/psych
+        license: BSD-2
+        rdepend: dev-ruby/stringio
+        extra_envs:
+        - RUBY_FAKEGEM_BINWRAP=""
+        - RUBY_FAKEGEM_EXTENSIONS=(ext/psych/extconf.rb)
+        - RUBY_FAKEGEM_EXTRADOC="README.md"
+      assets:
+      - name: '{{ .Values.pn }}-{{ .Values.version }}.gem'
+        url: https://rubygems.org/downloads/{{ .Values.pn }}-{{ .Values.version }}.gem
+dev-ruby-github:
+  generator: builtin-github
+  defaults:
+    category: dev-ruby
+    template: ../../templates/simple.tmpl
+    github:
+      query: tags
+      match: ^v?[0-9]
+      per_page: 100
+      num_pages: 2
+    vars:
+      inherit:
+      - ruby-fakegem
+      use_ruby: ruby3+
+  packages:
+  - debug:
+      github:
+        user: ruby
+        repo: debug
+      selector:
+      - <2.0.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: Debugging functionality for Ruby
+        homepage: https://github.com/ruby/debug
+        license: '|| ( Ruby BSD-2 )'
+        extra_envs:
+        - RUBY_FAKEGEM_EXTRADOC="README.md"
+        - RUBY_FAKEGEM_BINWRAP=""
+        - RUBY_FAKEGEM_BINDIR="exe"
+        - RUBY_FAKEGEM_EXTENSIONS=(ext/debug/extconf.rb)
+        - RUBY_FAKEGEM_GEMSPEC="${PN}.gemspec"
+        body: |
+          post_src_unpack() {
+            if [ ! -d "${S}/all/${P}" ] ; then
+              mv "${WORKDIR}"/all/ruby-debug-* "${S}"/all/"${P}" || die
+            fi
+          }
+
+          all_ruby_prepare() {
+            sed -e "s:require_relative ':require './:" \
+              -e 's/__dir__/"."/' \
+              -i ${RUBY_FAKEGEM_GEMSPEC} || die
+            sed -e 's:require_relative ":require "./:' \
+              -i Rakefile || die
+          }
+
+          all_ruby_install() {
+            ruby_fakegem_binwrapper rdbg
+          }
+  - io-console:
+      github:
+        user: ruby
+        repo: io-console
+      selector:
+      - <1.0.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: add console capabilities to IO instance
+        homepage: https://github.com/ruby/io-console
+        license: BSD-2
+        extra_envs:
+        - RUBY_FAKEGEM_EXTENSIONS=(ext/io/console/extconf.rb)
+        - RUBY_FAKEGEM_EXTENSION_LIBDIR="lib/io"
+        - RUBY_FAKEGEM_EXTRADOC="README.md"
+        - RUBY_FAKEGEM_GEMSPEC="${PN}.gemspec"
+        body: |
+          post_src_unpack() {
+            if [ ! -d "${S}/all/${P}" ] ; then
+                    mv "${WORKDIR}"/all/ruby-io-console-* "${S}"/all/"${P}" || die
+            fi
+          }
+
+          all_ruby_prepare() {
+            sed -e 's/__FILE__/"'${RUBY_FAKEGEM_GEMSPEC}'"/' \
+              -e 's/__dir__/"."/' \
+              -e 's/git ls-files -z/find * -print0/' \
+              -i ${RUBY_FAKEGEM_GEMSPEC} || die
+            sed -e '/task :test/ s:^:#:' -i Rakefile || die
+
+            # Avoid test that require a proper TTY
+            sed -e '/test_\(bad_keyword\|failed_path\)/aomit "requires TTY"' \
+              -i test/io/console/test_io_console.rb || die
+
+            # Remove ruby and ffi files in accordance with the gemspec. These
+            # are only used when using a different ruby engine like jruby.
+            rm -fr lib/io/console.rb lib/io/console/ffi || die
+          }
+  - irb:
+      github:
+        user: ruby
+        repo: irb
+      selector:
+      - <2.0.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: interactive Ruby
+        homepage: https://github.com/ruby/irb
+        license: '|| ( Ruby BSD-2 )'
+        rdepend: dev-ruby/reline
+        extra_envs:
+        - RUBY_FAKEGEM_EXTRADOC="README.md"
+        - RUBY_FAKEGEM_BINDIR="exe"
+        - RUBY_FAKEGEM_GEMSPEC="${PN}.gemspec"
+        body: |
+          post_src_unpack() {
+            if [ ! -d "${S}/all/${P}" ] ; then
+              mv "${WORKDIR}"/all/ruby-irb-* "${S}"/all/"${P}" || die
+            fi
+          }
+
+          all_ruby_prepare() {
+            sed -e 's:require_relative ":require "./:' \
+              -i ${RUBY_FAKEGEM_GEMSPEC} || die
+          }
+
+          all_ruby_install() {
+            doman man/irb.1
+          }
+  - json:
+      github:
+        user: ruby
+        repo: json
+      selector:
+      - <3.0.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: A JSON implementation as a Ruby extension
+        homepage: https://github.com/ruby/json
+        license: Ruby
+        slot: '2'
+        bdepend: "dev-ruby/rake\n\tdoc? ( dev-ruby/rdoc )"
+        depend: dev-util/ragel
+        extra_envs:
+        - RUBY_FAKEGEM_EXTRADOC="CHANGES.md README.md"
+        - RUBY_FAKEGEM_DOCDIR="doc"
+        - RUBY_FAKEGEM_GEMSPEC="${PN}.gemspec"
+        - RUBY_FAKEGEM_EXTENSIONS=(ext/json/ext/parser/extconf.rb ext/json/ext/generator/extconf.rb)
+        body: |
+          post_src_unpack() {
+            if [ ! -d "${S}/all/${P}" ] ; then
+              mv "${WORKDIR}"/all/ruby-json-* "${S}"/all/"${P}" || die
+            fi
+          }
+
+          all_ruby_prepare() {
+            # Avoid building the extension twice!
+            # And use rdoc instead of sdoc which we don't have packaged
+            # And don't call git to list files. We're using the pregenerated spec anyway.
+            sed -i \
+              -e '/task :test/ s|:compile,||' \
+              -e 's| => :clean||' \
+              -e 's|sdoc|rdoc|' \
+              -e 's|`git ls-files`|""|' \
+              Rakefile || die "rakefile fix failed"
+
+            # Remove hardcoded and broken -O setting.
+            sed -i -e '/^  \(if\|unless\)/,/^  end/ s:^:#:' \
+              -e '/^unless/,/^end/ s:^:#:' ext/json/ext/*/extconf.rb || die
+
+            # Avoid setting gem since it will not be available yet when installing
+            sed -i -e '/gem/ s:^:#:' test/json/test_helper.rb || die
+          }
+
+          each_ruby_install() {
+            each_fakegem_install
+
+            #ruby_fakegem_newins ext/json/ext/generator$(get_modname) lib/json/ext/generator$(get_modname)
+            #ruby_fakegem_newins ext/json/ext/parser$(get_modname) lib/json/ext/parser$(get_modname)
+          }
+  - matrix:
+      github:
+        user: ruby
+        repo: matrix
+      selector:
+      - <1.0.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: An implementation of Matrix and Vector classes
+        homepage: https://github.com/ruby/matrix
+        license: '|| ( Ruby BSD-2 )'
+        extra_envs:
+        - RUBY_FAKEGEM_EXTRADOC="README.md"
+        - RUBY_FAKEGEM_BINWRAP=""
+        - RUBY_FAKEGEM_GEMSPEC="${PN}.gemspec"
+        body: |
+          post_src_unpack() {
+            if [ ! -d "${S}/all/${P}" ] ; then
+              mv "${WORKDIR}"/all/ruby-matrix-* "${S}"/all/"${P}" || die
+            fi
+          }
+
+          all_ruby_prepare() {
+            sed -e 's:require_relative ":require "./:' \
+              -i ${RUBY_FAKEGEM_GEMSPEC} || die
+          }
+  - net-ftp:
+      github:
+        user: ruby
+        repo: net-ftp
+      selector:
+      - <1.0.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: This class implements the File Transfer Protocol.
+        homepage: https://github.com/ruby/net-ftp
+        license: '|| ( Ruby-BSD BSD-2 )'
+        extra_envs:
+        - RUBY_FAKEGEM_BINWRAP=""
+        - RUBY_FAKEGEM_EXTRADOC="README.md"
+        - RUBY_FAKEGEM_GEMSPEC="${PN}.gemspec"
+        body: |
+          post_src_unpack() {
+            if [ ! -d "${S}/all/${P}" ] ; then
+              mv "${WORKDIR}"/all/ruby-net-ftp-* "${S}"/all/"${P}" || die
+            fi
+          }
+
+          all_ruby_prepare() {
+            sed -e 's/__dir__/"."/' \
+              -e 's/__FILE__/"'${RUBY_FAKEGEM_GEMSPEC}'"/' \
+              -e 's/git ls-files -z/find * -print0/' \
+              -i ${RUBY_FAKEGEM_GEMSPEC} || die
+          }
+  - net-imap:
+      github:
+        user: ruby
+        repo: net-imap
+      selector:
+      - <0.6.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: Ruby client api for Internet Message Access Protocol
+        homepage: https://github.com/ruby/net-imap
+        license: '|| ( Ruby BSD-2 )'
+        extra_envs:
+        - RUBY_FAKEGEM_EXTRADOC="README.md"
+        - RUBY_FAKEGEM_BINWRAP=""
+        - RUBY_FAKEGEM_GEMSPEC="${PN}.gemspec"
+        body: |
+          post_src_unpack() {
+            if [ ! -d "${S}/all/${P}" ] ; then
+              mv "${WORKDIR}"/all/ruby-net-imap-* "${S}"/all/"${P}" || die
+            fi
+          }
+
+          all_ruby_prepare() {
+            sed -e 's/__dir__/"."/' \
+              -e 's/__FILE__/"'${RUBY_FAKEGEM_GEMSPEC}'"/' \
+              -e 's/git ls-files -z/find * -print0/' \
+              -i ${RUBY_FAKEGEM_GEMSPEC} || die
+          }
+  - net-pop:
+      github:
+        user: ruby
+        repo: net-pop
+      selector:
+      - <1.0.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: This library provides functionality for retrieving email via POP3, the Post Office Protocol version 3. For details of POP3
+        homepage: https://github.com/ruby/net-pop
+        license: '|| ( Ruby BSD-2 )'
+        extra_envs:
+        - RUBY_FAKEGEM_EXTRADOC="README.md"
+        - RUBY_FAKEGEM_BINWRAP=""
+        - RUBY_FAKEGEM_GEMSPEC="${PN}.gemspec"
+        body: |
+          post_src_unpack() {
+            if [ ! -d "${S}/all/${P}" ] ; then
+              mv "${WORKDIR}"/all/ruby-net-pop-* "${S}"/all/"${P}" || die
+            fi
+          }
+
+          all_ruby_prepare() {
+            sed -e 's/__dir__/"."/' \
+              -e 's/__FILE__/"'${RUBY_FAKEGEM_GEMSPEC}'"/' \
+              -e 's/git ls-files -z/find * -print0/' \
+              -i ${RUBY_FAKEGEM_GEMSPEC} || die
+          }
+  - net-smtp:
+      github:
+        user: ruby
+        repo: net-smtp
+      selector:
+      - <1.0.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: This library provides functionality to send internet mail via SMTP, the Simple Mail Transfer Protocol.
+        homepage: https://github.com/ruby/net-smtp
+        license: '|| ( Ruby BSD-2 )'
+        extra_envs:
+        - RUBY_FAKEGEM_EXTRADOC="README.md"
+        - RUBY_FAKEGEM_BINWRAP=""
+        - RUBY_FAKEGEM_GEMSPEC="${PN}.gemspec"
+        body: |
+          post_src_unpack() {
+            if [ ! -d "${S}/all/${P}" ] ; then
+              mv "${WORKDIR}"/all/ruby-net-smtp-* "${S}"/all/"${P}" || die
+            fi
+          }
+
+          all_ruby_prepare() {
+            sed -e 's/__dir__/"."/' \
+              -e 's/__FILE__/"'${RUBY_FAKEGEM_GEMSPEC}'"/' \
+              -e 's/git ls-files -z/find * -print0/' \
+              -i ${RUBY_FAKEGEM_GEMSPEC} || die
+          }
+  - net-telnet:
+      github:
+        user: ruby
+        repo: net-telnet
+      selector:
+      - <1.0.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: Provides telnet client functionality.
+        homepage: https://github.com/ruby/net-telnet
+        license: '|| ( Ruby-BSD BSD-2 )'
+        slot: '1'
+        extra_envs:
+        - RUBY_FAKEGEM_BINWRAP=""
+        - RUBY_FAKEGEM_EXTRADOC="README.md"
+        - RUBY_FAKEGEM_GEMSPEC="${PN}.gemspec"
+        body: |
+          post_src_unpack() {
+            if [ ! -d "${S}/all/${P}" ] ; then
+              mv "${WORKDIR}"/all/ruby-net-telnet-* "${S}"/all/"${P}" || die
+            fi
+          }
+
+          all_ruby_prepare() {
+            sed -i -e 's/git ls-files -z/find * -print0/' ${RUBY_FAKEGEM_GEMSPEC} || die
+
+            sed -i -e '/bundler/ s:^:#:' Rakefile || die
+          }
+  - power_assert:
+      github:
+        user: ruby
+        repo: power_assert
+      selector:
+      - <4.0.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: Power Assert for Ruby
+        homepage: https://github.com/ruby/power_assert
+        license: '|| ( Ruby BSD-2 )'
+        extra_envs:
+        - RUBY_FAKEGEM_EXTRADOC="README.md"
+        - RUBY_FAKEGEM_BINWRAP=""
+        - RUBY_FAKEGEM_GEMSPEC="${PN}.gemspec"
+        body: |
+          post_src_unpack() {
+            if [ ! -d "${S}/all/${P}" ] ; then
+              mv "${WORKDIR}"/all/ruby-power_assert-* "${S}"/all/"${P}" || die
+            fi
+          }
+
+          all_ruby_prepare() {
+            sed -i -e '/bundler/I s:^:#:' Rakefile test/test_helper.rb || die
+            sed -i -e '1igem "test-unit"' \
+              -e '/byebug/ s:^:#:' test/test_helper.rb || die
+
+            # Avoid git dependency
+            sed -i -e 's/git ls-files -z/find . -print0/' ${RUBY_FAKEGEM_GEMSPEC} || die
+
+            # Avoid circular dependency on byebug when bootstrapping ruby
+            sed -i -e '/byebug/ s:^:#:' -e '/test_core_ext_helper/ s:^:#:' test/test_helper.rb || die
+            rm -f test/test_core_ext_helper.rb test/trace_test.rb || die
+
+            # Avoid circular dependency on pry when bootstrapping ruby
+            sed -i -e '/pry/ s:^:#:' -e '/test_colorized_pp/,/^    end/ s:^:#:' test/block_test.rb || die
+          }
+  - prime:
+      github:
+        user: ruby
+        repo: prime
+      selector:
+      - <1.0.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: Prime numbers and factorization library.
+        homepage: https://github.com/ruby/prime
+        license: '|| ( Ruby BSD-2 )'
+        extra_envs:
+        - RUBY_FAKEGEM_EXTRADOC="README.md"
+        - RUBY_FAKEGEM_BINWRAP=""
+        - RUBY_FAKEGEM_GEMSPEC="${PN}.gemspec"
+        body: |
+          post_src_unpack() {
+            if [ ! -d "${S}/all/${P}" ] ; then
+              mv "${WORKDIR}"/all/ruby-prime-* "${S}"/all/"${P}" || die
+            fi
+          }
+
+          all_ruby_prepare() {
+            sed -e 's:require_relative ":require "./:' \
+              -i ${RUBY_FAKEGEM_GEMSPEC} || die
+          }
+  - racc:
+      github:
+        user: ruby
+        repo: racc
+      selector:
+      - <2.0.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: Racc is an LALR(1) parser generator.  It is written in Ruby itself, and generates ruby programs.
+        homepage: https://github.com/ruby/racc
+        license: LGPL-2.1
+        iuse: doc
+        rdepend: virtual/ruby-ssl
+        bdepend: dev-ruby/rake
+        extra_envs:
+        - RUBY_FAKEGEM_RECIPE_DOC="none"
+        - RUBY_FAKEGEM_EXTRADOC="README.rdoc README.ja.rdoc TODO ChangeLog"
+        - RUBY_FAKEGEM_GEMSPEC="${PN}.gemspec"
+        - RUBY_FAKEGEM_EXTENSIONS=(ext/racc/cparse/extconf.rb)
+        - RUBY_FAKEGEM_EXTENSION_LIBDIR="lib/racc/cparse"
+        body: |
+          post_src_unpack() {
+            if [ ! -d "${S}/all/${P}" ] ; then
+              mv "${WORKDIR}"/all/ruby-racc-* "${S}"/all/"${P}" || die
+            fi
+          }
+
+          all_ruby_prepare() {
+            sed -i -e 's/, :isolate//' Rakefile || die
+            sed -i -e '/bundler/ s:^:#:' -e '/rdoc/,/^end/ s:^:#:' Rakefile || die
+
+            # Avoid depending on rake-compiler since we don't use it to compile
+            # the extension.
+            sed -i -e '/rake-compiler/ s:^:#:' -e '/extensiontask/ s:^:#:' Rakefile
+            sed -i -e '/ExtensionTask/,/^  end/ s:^:#:' Rakefile
+            sed -i -e "/require.*testtask/,\$d" Rakefile || die  # delete from testtask to end of line
+            # Which means we need to generate the parser file here
+            rake lib/racc/parser-text.rb || die
+
+            sed -i -e 's:_relative ": "./:' ${RUBY_FAKEGEM_GEMSPEC} || die
+          }
+
+          all_ruby_install() {
+            all_fakegem_install
+
+            dodoc -r doc
+
+            docinto examples
+            dodoc -r sample
+          }
+  - rake:
+      github:
+        user: ruby
+        repo: rake
+      selector:
+      - <14.0.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: A make-like build utility for Ruby.
+        homepage: https://github.com/ruby/rake
+        license: MIT
+        iuse: doc
+        bdepend: doc? ( dev-ruby/rdoc )
+        extra_envs:
+        - RUBY_FAKEGEM_RECIPE_DOC="none"
+        - RUBY_FAKEGEM_EXTRADOC="CHANGES README.rdoc TODO"
+        - RUBY_FAKEGEM_BINDIR="exe"
+        - RUBY_FAKEGEM_GEMSPEC="${PN}.gemspec"
+        body: |
+          post_src_unpack() {
+            if [ ! -d "${S}/all/${P}" ] ; then
+              mv "${WORKDIR}"/all/ruby-rake-* "${S}"/all/"${P}" || die
+            fi
+          }
+
+          all_ruby_prepare() {
+            sed -e 's/git ls-files -z/find * -type f -print0/' \
+              -e 's:_relative ": "./:' \
+              -i ${RUBY_FAKEGEM_GEMSPEC} || die
+          }
+
+          all_ruby_compile() {
+            if use doc; then
+              rdoc --title "Rake - Ruby Make" --main README.rdoc --out html lib *.rdoc doc/*/*.rdoc || die
+              rm -f html/js/*.js.gz
+            fi
+          }
+
+          all_ruby_install() {
+            ruby_fakegem_binwrapper rake
+
+            if use doc; then
+              pushd html
+              dodoc -r *
+              popd
+            fi
+
+            doman doc/rake.1
+          }
+  - rbs:
+      github:
+        user: ruby
+        repo: rbs
+      selector:
+      - <4.0.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: Type Signature for Ruby
+        homepage: https://github.com/ruby/rbs
+        license: '|| ( Ruby-BSD BSD-2 )'
+        extra_envs:
+        - RUBY_FAKEGEM_EXTRADOC="CHANGELOG.md README.md"
+        - RUBY_FAKEGEM_BINDIR="exe"
+        - RUBY_FAKEGEM_EXTRAINSTALL="core schema sig stdlib"
+        - RUBY_FAKEGEM_EXTENSIONS=(ext/rbs_extension/extconf.rb)
+        - RUBY_FAKEGEM_GEMSPEC="${PN}.gemspec"
+        body: |
+          post_src_unpack() {
+            if [ ! -d "${S}/all/${P}" ] ; then
+              mv "${WORKDIR}"/all/ruby-rbs-* "${S}"/all/"${P}" || die
+            fi
+          }
+
+          all_ruby_prepare() {
+            sed -i -e 's/git ls-files -z/find * -print0/' ${RUBY_FAKEGEM_GEMSPEC} || die
+
+            # We compile the extension directly
+            sed -i -e '/extensiontask/I s:^:#:' Rakefile || die
+
+            # Avoid JSON schema validation tests due to a large dependency stack
+            # that would be needed.
+            rm -f test/rbs/schema_test.rb || die
+
+            # Avoid setup tests since they require a lot of development dependencies.
+            rm -f test/rbs/test/runtime_test_test.rb || die
+
+            # Avoid tests requiring a network connection
+            rm -f test/rbs/collection/installer_test.rb test/rbs/collection/collections_test.rb test/rbs/collection/config_test.rb || die
+            sed -i -e '/def test_collection_/aomit "Requires network"' test/rbs/cli_test.rb || die
+            sed -i -e '/def test_loading_from_rbs_collection/aomit "Requires network"' test/rbs/environment_loader_test.rb || die
+
+            sed -i -e '/def test_paths/aomit "Different paths in Gentoo test environment"' test/rbs/cli_test.rb || die
+          }
+  - rdoc:
+      github:
+        user: ruby
+        repo: rdoc
+      selector:
+      - <7.0.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: RDoc produces HTML and online documentation for Ruby projects.
+        homepage: https://github.com/ruby/rdoc
+        license: Ruby MIT
+        iuse: doc
+        rdepend: |-
+          >=app-eselect/eselect-ruby-20220313
+          >=dev-ruby/psych-4.0.0
+        bdepend: ">=dev-ruby/kpeg-1.1.0-r1\n\t>=dev-ruby/racc-1.5.2\n\tdev-ruby/rake"
+        extra_envs:
+        - RUBY_FAKEGEM_RECIPE_DOC=""
+        - RUBY_FAKEGEM_DOCDIR="doc"
+        - RUBY_FAKEGEM_EXTRADOC="History.rdoc README.md RI.md TODO.rdoc"
+        - RUBY_FAKEGEM_BINWRAP=""
+        - RUBY_FAKEGEM_BINDIR="exe"
+        - RUBY_FAKEGEM_GEMSPEC="${PN}.gemspec"
+        body: |
+          post_src_unpack() {
+            if [ ! -d "${S}/all/${P}" ] ; then
+              mv "${WORKDIR}"/all/ruby-rdoc-* "${S}"/all/"${P}" || die
+            fi
+          }
+
+          all_ruby_prepare() {
+            # Other packages also have use for a nonexistent directory, bug 321059
+            sed -i -e 's#/nonexistent#/nonexistent_rdoc_tests#g' test/rdoc/rdoc*test.rb || die
+
+            # Avoid unneeded dependency on bundler, bug 603696
+            sed -e '/bundler/ s:^:#:' \
+              -e 's/Bundler::GemHelper.gemspec.full_name/"rdoc"/' \
+              -e "/require 'rubocop'/,/])/ s:^:#:" \
+              -i Rakefile || die
+
+            # Skip rubygems tests since the rubygems test case code is no longer installed by rubygems.
+            sed -i -e '/^task/ s/, :rubygems_test//' Rakefile || die
+
+            sed -e 's:_relative ": "./:' \
+              -e 's/__dir__/"."/' \
+              -i ${RUBY_FAKEGEM_GEMSPEC} || die
+          }
+
+          each_ruby_prepare() {
+            sed -e "/sh/ s:\"bundle\", \"exec\", :\"${RUBY}\", \"-S\", :" \
+              -i Rakefile || die
+          }
+
+          all_ruby_compile() {
+            all_fakegem_compile
+
+            if use doc ; then
+              ruby -S exe/rdoc --force-output || die
+              rm -f doc/js/*.gz || die
+            fi
+          }
+
+          each_ruby_compile() {
+            export LANG=C.UTF-8
+            ${RUBY} -S rake generate || die
+          }
+
+          all_ruby_install() {
+            all_fakegem_install
+
+            for bin in rdoc ri; do
+              ruby_fakegem_binwrapper $bin /usr/bin/$bin-2
+
+              for version in $(ruby_get_use_implementations); do
+                version=`echo ${version} | cut -c 5-`
+                if use ruby_targets_ruby${version}; then
+                  ruby_fakegem_binwrapper $bin /usr/bin/${bin}${version}
+                  sed -i -e "1s/env ruby/ruby${version}/" \
+                    "${ED}/usr/bin/${bin}${version}" || die
+                fi
+              done
+            done
+          }
+
+          pkg_postinst() {
+            if [[ ! -n $(readlink "${ROOT}"/usr/bin/rdoc) ]] ; then
+              eselect ruby set $(eselect --brief --colour=no ruby show | head -n1)
+            fi
+          }
+  - reline:
+      github:
+        user: ruby
+        repo: reline
+      selector:
+      - <1.0.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: The compatible library with the API of Ruby's stdlib 'readline', GNU Readline and Editline by pure Ruby implementation.
+        homepage: https://github.com/ruby/reline
+        license: BSD-3
+        rdepend: dev-ruby/io-console
+        extra_envs:
+        - RUBY_FAKEGEM_BINWRAP=""
+        - RUBY_FAKEGEM_EXTRADOC="README.md doc/reline/face.md"
+        - RUBY_FAKEGEM_GEMSPEC="${PN}.gemspec"
+        body: |
+          post_src_unpack() {
+            if [ ! -d "${S}/all/${P}" ] ; then
+                    mv "${WORKDIR}"/all/ruby-reline-* "${S}"/all/"${P}" || die
+            fi
+          }
+
+          all_ruby_prepare() {
+            sed -e "s:_relative ':'./:" \
+              -i ${RUBY_FAKEGEM_GEMSPEC} || die
+          }
+  - rexml:
+      github:
+        user: ruby
+        repo: rexml
+      selector:
+      - <4.0.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: REXML is an XML toolkit for Ruby
+        homepage: https://github.com/ruby/rexml
+        license: BSD-2
+        slot: '3'
+        extra_envs:
+        - RUBY_FAKEGEM_RECIPE_DOC="none"
+        - RUBY_FAKEGEM_EXTRADOC="NEWS.md README.md"
+        - RUBY_FAKEGEM_GEMSPEC="${PN}.gemspec"
+        body: |
+          post_src_unpack() {
+            if [ ! -d "${S}/all/${P}" ] ; then
+              mv "${WORKDIR}"/all/ruby-rexml-* "${S}"/all/"${P}" || die
+            fi
+          }
+
+          all_ruby_prepare() {
+            sed -i -e 's:require_relative ":require "./:' -e 's/__dir__/"."/' ${RUBY_FAKEGEM_GEMSPEC} || die
+            sed -i -e '/bundler/I s:^:#:' Rakefile || die
+          }
+  - rss:
+      github:
+        user: ruby
+        repo: rss
+      selector:
+      - <1.0.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: RSS reading and writing
+        homepage: https://github.com/ruby/rss
+        license: BSD-2
+        rdepend: dev-ruby/rexml
+        extra_envs:
+        - RUBY_FAKEGEM_EXTRADOC="NEWS.md README.md"
+        - RUBY_FAKEGEM_GEMSPEC="${PN}.gemspec"
+        body: |
+          post_src_unpack() {
+            if [ ! -d "${S}/all/${P}" ] ; then
+                    mv "${WORKDIR}"/all/ruby-rss-* "${S}"/all/"${P}" || die
+            fi
+          }
+
+          all_ruby_prepare() {
+            sed -i -e '/bundler/,/^helper.install/ s:^:#:' Rakefile || die
+            sed -i -e 's:_relative ": "./:' ${RUBY_FAKEGEM_GEMSPEC} || die
+          }
+  - rubygems:
+      github:
+        user: rubygems
+        repo: rubygems
+      selector:
+      - <4.0.0
+      exclude:
+      - rc|beta|pre|dev
+      files_dir: '{{ .Values.pn }}'
+      vars:
+        desc: Library packaging and distribution for Ruby.
+        homepage: https://rubygems.org/ https://github.com/rubygems/rubygems
+        license: GPL-2 || ( Ruby MIT )
+        iuse: server
+        pdepend: server? ( =dev-ruby/builder-3* )
+        body: |
+          post_src_unpack() {
+            if [ ! -d "${S}/all/${P}" ] ; then
+              mv "${WORKDIR}"/all/*-rubygems-* "${S}"/all/"${P}" || die
+            fi
+          }
+
+          all_ruby_prepare() {
+            # Remove unpackaged automatiek from Rakefile which stops it from working
+            sed -i -e '/automatiek/ s:^:#:' -e '/Automatiek/,/^end/ s:^:#:' Rakefile || die
+
+            mkdir -p lib/rubygems/defaults || die
+            cp "${FILESDIR}/gentoo-defaults-5.rb" lib/rubygems/defaults/operating_system.rb || die
+
+            eprefixify lib/rubygems/defaults/operating_system.rb
+
+            if [ -d "${S}/exe" ]; then
+              export BIN_EXE_DIR=exe
+            else
+              export BIN_EXE_DIR=bin
+            fi
+          }
+
+          each_ruby_compile() {
+            # Not really a build but...
+            sed -i -e 's:#!.*:#!'"${RUBY}"':' $BIN_EXE_DIR/gem || die
+          }
+
+          each_ruby_install() {
+            # Unset RUBYOPT to avoid interferences, bug #158455 et. al.
+            unset RUBYOPT
+            export RUBYLIB="$(pwd)/lib${RUBYLIB+:${RUBYLIB}}"
+
+            pushd lib &>/dev/null
+            doruby -r *
+            popd &>/dev/null
+
+            local sld=$(ruby_rbconfig_value 'sitelibdir')
+            insinto "${sld#${EPREFIX}}"  # bug #320813
+            newbin $BIN_EXE_DIR/gem $(basename ${RUBY} | sed -e 's:ruby:gem:')
+          }
+
+          all_ruby_install() {
+            dodoc CHANGELOG.md README.md
+
+            if use server; then
+              newinitd "${FILESDIR}/init.d-gem_server2" gem_server
+              newconfd "${FILESDIR}/conf.d-gem_server" gem_server
+            fi
+          }
+
+          pkg_postinst() {
+            if [[ ! -n $(readlink "${ROOT}"/usr/bin/gem) ]] ; then
+              eselect ruby set $(eselect --brief --colour=no ruby show | head -n1)
+            fi
+
+            ewarn
+            ewarn "To switch between available Ruby profiles, execute as root:"
+            ewarn "\teselect ruby set ruby(26|27|30|31|...)"
+            ewarn
+          }
+  - stringio:
+      github:
+        user: ruby
+        repo: stringio
+      selector:
+      - <4.0.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: null
+        homepage: https://github.com/ruby/stringio
+        license: BSD-2
+        extra_envs:
+        - RUBY_FAKEGEM_EXTRADOC="README.md"
+        - RUBY_FAKEGEM_EXTENSIONS=(ext/stringio/extconf.rb)
+        - RUBY_FAKEGEM_GEMSPEC="${PN}.gemspec"
+        body: |
+          post_src_unpack() {
+            if [ ! -d "${S}/all/${P}" ] ; then
+              mv "${WORKDIR}"/all/ruby-stringio-* "${S}"/all/"${P}" || die
+            fi
+          }
+
+          all_ruby_prepare() {
+            sed -e "/s.version =/ s/source_version/'${PV}'/" \
+              -e 's/__dir__/"."/' \
+              -i ${RUBY_FAKEGEM_GEMSPEC} || die
+          }
+  - test-unit:
+      github:
+        user: test-unit
+        repo: test-unit
+      selector:
+      - <4.0.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: test-unit
+        homepage: https://github.com/test-unit/test-unit
+        license: '|| ( Ruby GPL-2 ) PSF-2'
+        slot: '2'
+        iuse: doc
+        rdepend: dev-ruby/power_assert
+        extra_envs:
+        - RUBY_FAKEGEM_EXTRADOC="README.md doc-install/text/*.md"
+        - RUBY_FAKEGEM_GEMSPEC="${PN}.gemspec"
+        body: |
+          post_src_unpack() {
+            if [ ! -d "${S}/all/${P}" ] ; then
+              mv "${WORKDIR}"/all/test-unit-test-unit-* "${S}"/all/"${P}" || die
+            fi
+          }
+
+          all_ruby_prepare() {
+            mv doc doc-install || die "moving doc directory out of the way failed"
+
+            sed -e 's:_relative ": "./:' -i ${RUBY_FAKEGEM_GEMSPEC} || die
+          }
+
+          all_ruby_install() {
+            all_fakegem_install
+          }
+  - typeprof:
+      github:
+        user: ruby
+        repo: typeprof
+      selector:
+      - <0.31.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: An experimental type-level Ruby interpreter for testing and understanding Ruby code
+        homepage: https://github.com/ruby/typeprof
+        license: MIT
+        rdepend: '>=dev-ruby/rbs-1.8.1'
+        extra_envs:
+        - RUBY_FAKEGEM_RECIPE_DOC="none"
+        - RUBY_FAKEGEM_EXTRADOC="README.md"
+        - RUBY_FAKEGEM_BINDIR="exe"
+        - RUBY_FAKEGEM_GEMSPEC="${PN}.gemspec"
+        body: |
+          post_src_unpack() {
+            if [ ! -d "${S}/all/${P}" ] ; then
+              mv "${WORKDIR}"/all/ruby-typeprof-* "${S}"/all/"${P}" || die
+            fi
+          }
+
+          all_ruby_prepare() {
+            sed -i -e "s:_relative ': './:" -e 's/git ls-files -z/find * -print0/' ${RUBY_FAKEGEM_GEMSPEC} || die
+          }
+  - webrick:
+      github:
+        user: ruby
+        repo: webrick
+      selector:
+      - <2.0.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: HTTP server toolkit
+        homepage: https://github.com/ruby/webrick
+        license: '|| ( Ruby-BSD BSD-2 )'
+        extra_envs:
+        - RUBY_FAKEGEM_BINWRAP=""
+        - RUBY_FAKEGEM_EXTRADOC="README.md"
+        - RUBY_FAKEGEM_GEMSPEC="${PN}.gemspec"
+        body: |
+          post_src_unpack() {
+            if [ ! -d "${S}/all/${P}" ] ; then
+              mv "${WORKDIR}"/all/ruby-webrick-* "${S}"/all/"${P}" || die
+            fi
+          }
+
+          all_ruby_prepare() {
+            sed -i -e "s:_relative ': './:" ${RUBY_FAKEGEM_GEMSPEC} || die
+          }
+  - xmlrpc:
+      github:
+        user: ruby
+        repo: xmlrpc
+      selector:
+      - <1.0.0
+      exclude:
+      - rc|beta|pre|dev
+      vars:
+        desc: The Ruby standard library package 'xmlrpc'
+        homepage: https://github.com/ruby/xmlrpc
+        license: '|| ( Ruby-BSD BSD-2 )'
+        rdepend: dev-ruby/webrick
+        extra_envs:
+        - RUBY_FAKEGEM_BINWRAP=""
+        - RUBY_FAKEGEM_EXTRADOC="README.md"
+        - RUBY_FAKEGEM_GEMSPEC="${PN}.gemspec"
+        body: |
+          post_src_unpack() {
+            if [ ! -d "${S}/all/${P}" ] ; then
+              mv "${WORKDIR}"/all/ruby-xmlrpc-* "${S}"/all/"${P}" || die
+            fi
+          }
+
+          all_ruby_prepare() {
+            sed -i -e '/bundler/ s:^:#:' Rakefile || die
+
+            # Avoid dependency on git
+            sed -i -e 's/git ls-files -z/find * -print0/' ${RUBY_FAKEGEM_GEMSPEC} || die
+          }

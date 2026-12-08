@@ -1,0 +1,202 @@
+# GoofCord source build and upstream prebuilt Linux releases.
+#
+# The source build uses Bun + electron-builder; the prebuilt package
+# installs the upstream tar.xz release assets (x64 and arm64). Both atoms
+# install the same /opt/goofcord tree; the prebuilt atom reuses the source
+# atom's support files (desktop entry + icon) through files_dir so there
+# is a single copy to maintain.
+
+goofcord_src:
+  generator: builtin-github
+  template:
+    engine: helm
+
+  defaults:
+    files_dir: '{{ .Values.pn }}'
+    template: ../../templates/simple-github.tmpl
+    category: net-im
+    github:
+      query: releases
+
+  packages:
+    - goofcord:
+        github:
+          user: Milkshiift
+          repo: GoofCord
+          query: releases
+          match: '^[0-9]+\.[0-9]+\.[0-9]+'
+        selector:
+          - '>=2.3.1'
+        transform:
+          - kind: regex
+            match: '^([0-9]+\.[0-9]+\.[0-9]+).*$'
+            replace: '$1'
+        vars:
+          desc: 'GoofCord privacy-focused Discord client (built from source)'
+          homepage: 'https://github.com/Milkshiift/GoofCord'
+          license: 'OSL-3.0'
+          inherit:
+            - desktop
+            - eutils
+            - xdg-utils
+          restrict: 'network-sandbox strip'
+          bdepend: |
+            net-libs/nodejs
+            || ( dev-lang/bun dev-lang/bun-bin )
+          rdepend: |
+            !net-im/goofcord-bin
+            x11-libs/gtk+:3
+            x11-libs/libX11
+            x11-libs/libXext
+            x11-libs/libXrender
+            x11-libs/libXrandr
+            x11-libs/libXfixes
+            x11-libs/libXcomposite
+            x11-libs/libXdamage
+            x11-libs/libxkbcommon
+            x11-libs/libxcb
+            media-libs/alsa-lib
+            sys-apps/dbus
+            sys-libs/zlib
+            dev-libs/nss
+            dev-libs/nspr
+            media-libs/libglvnd
+          body: |
+            src_unpack() {
+              default
+            }
+
+            src_prepare() {
+              default
+            }
+
+            src_compile() {
+              cd "${S}" || die "source directory missing"
+              bun install --frozen-lockfile || die "bun install failed"
+              bun run packageLinux || die "electron-builder failed"
+            }
+
+            src_install() {
+              local appimage="${S}/dist/GoofCord-${PV}-linux-x86_64.AppImage"
+              [[ -f "${appimage}" ]] || die "GoofCord x64 AppImage not produced"
+
+              cd "${T}" || die
+              "${appimage}" --appimage-extract >/dev/null || die "AppImage extraction failed"
+
+              insinto /opt/goofcord
+              doins -r "${T}/squashfs-root/." || die
+              fperms 0755 /opt/goofcord/goofcord
+              fperms 0755 /opt/goofcord/resources/goofbind
+              fperms 0755 /opt/goofcord/resources/patchcord
+              fperms 4755 /opt/goofcord/chrome-sandbox || die
+              dosym /opt/goofcord/goofcord usr/bin/goofcord
+
+              insinto /usr/share/applications
+              doins "${FILESDIR}/goofcord.desktop"
+              newicon -s 256 "${FILESDIR}/goofcord.png" goofcord.png
+            }
+
+            pkg_postinst() {
+              xdg_icon_cache_update
+              xdg_desktop_database_update
+            }
+
+            pkg_postrm() {
+              xdg_icon_cache_update
+              xdg_desktop_database_update
+            }
+
+goofcord_bin:
+  generator: builtin-github
+  template:
+    engine: helm
+
+  defaults:
+    files_dir: '{{ .Values.pn | replace "-bin" "" }}'
+    template: ../../templates/simple.tmpl
+    category: net-im
+    github:
+      query: releases
+
+  packages:
+    - goofcord-bin:
+        github:
+          user: Milkshiift
+          repo: GoofCord
+          query: releases
+          match: '^[0-9]+\.[0-9]+\.[0-9]+'
+        selector:
+          - '>=2.3.1'
+        assets:
+          - name: 'GoofCord-{{ .Values.pv }}-{{ substr 0 7 .Values.sha }}-linux-x64.tar.xz'
+            matcher: 'GoofCord-{{ .Values.version }}-linux-x64\.tar\.xz$'
+            use: amd64
+          - name: 'GoofCord-{{ .Values.pv }}-{{ substr 0 7 .Values.sha }}-linux-arm64.tar.xz'
+            matcher: 'GoofCord-{{ .Values.version }}-linux-arm64\.tar\.xz$'
+            use: arm64
+        transform:
+          - kind: regex
+            match: '^([0-9]+\.[0-9]+\.[0-9]+).*$'
+            replace: '$1'
+        vars:
+          desc: 'GoofCord privacy-focused Discord client (prebuilt Linux release)'
+          homepage: 'https://github.com/Milkshiift/GoofCord'
+          license: 'OSL-3.0'
+          iuse: 'amd64 arm64'
+          inherit:
+            - desktop
+            - xdg-utils
+          s: '${WORKDIR}/GoofCord-{{ .Values.pv }}-linux-x64'
+          restrict: 'strip'
+          extra_envs:
+            - 'QA_PREBUILT="/opt/goofcord/*"'
+          rdepend: |
+            !net-im/goofcord
+            x11-libs/gtk+:3
+            x11-libs/libX11
+            x11-libs/libXext
+            x11-libs/libXrender
+            x11-libs/libXrandr
+            x11-libs/libXfixes
+            x11-libs/libXcomposite
+            x11-libs/libXdamage
+            x11-libs/libxkbcommon
+            x11-libs/libxcb
+            media-libs/alsa-lib
+            sys-apps/dbus
+            sys-libs/zlib
+            dev-libs/nss
+            dev-libs/nspr
+            media-libs/libglvnd
+          body: |
+            src_unpack() {
+              default
+              if use arm64; then
+                S="${WORKDIR}/GoofCord-${PV}-linux-arm64"
+              fi
+            }
+
+            src_install() {
+              insinto /opt/goofcord
+              doins -r "${S}/." || die
+
+              fperms 0755 /opt/goofcord/goofcord
+              fperms 0755 /opt/goofcord/resources/goofbind
+              fperms 0755 /opt/goofcord/resources/patchcord
+              fperms 4755 /opt/goofcord/chrome-sandbox || die
+              dosym /opt/goofcord/goofcord usr/bin/goofcord
+
+              insinto /usr/share/applications
+              doins "${FILESDIR}/goofcord.desktop"
+              newicon -s 256 "${FILESDIR}/goofcord.png" goofcord.png
+            }
+
+            pkg_postinst() {
+              xdg_icon_cache_update
+              xdg_desktop_database_update
+            }
+
+            pkg_postrm() {
+              xdg_icon_cache_update
+              xdg_desktop_database_update
+            }

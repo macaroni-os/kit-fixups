@@ -379,3 +379,81 @@ argon2:
               einstalldocs
               doman man/{{ .Values.pn }}.1
             }
+
+tpm2-tss:
+  generator: builtin-github
+  defaults:
+    category: app-crypt
+    template: ../../templates/simple-github.tmpl
+    github:
+      user: tpm2-software
+    exclude:
+      - '[0-9]s$'
+
+    vars:
+      desc: TCG Trusted Platform Module 2.0 Software Stack
+      homepage: https://github.com/tpm2-software/tpm2-tss
+      license: BSD-2
+      iuse: doc +fapi +openssl mbedtls
+      required_use: '^^ ( mbedtls openssl ) fapi? ( openssl !mbedtls )'
+      rdepend: |
+        fapi? ( dev-libs/json-c:=
+          >=net-misc/curl-7.80.0
+          sys-apps/util-linux )
+        mbedtls? ( net-libs/mbedtls:= )
+        openssl? ( dev-libs/openssl:= )
+      depend: '${RDEPEND}'
+      bdepend: |
+        sys-apps/acl
+        virtual/pkgconfig
+        doc? ( app-doc/doxygen )
+      inherit:
+        - autotools
+        - flag-o-matic
+        - tmpfiles
+        - udev
+        - user
+      body: |
+        pkg_setup() {
+          enewgroup tss 59
+          enewuser tss 59 -1 /dev/null tss
+        }
+        src_prepare() {
+          default
+          eautoreconf
+        }
+        src_configure() {
+          # upstream CI never builds with LTO; keep the release build safe
+          filter-lto
+          econf \
+            --localstatedir=/var \
+            $(use_enable doc doxygen-doc) \
+            $(use_enable fapi) \
+            --disable-policy \
+            --disable-static \
+            --disable-tcti-libtpms \
+            --disable-defaultflags \
+            --disable-weakcrypto \
+            --with-crypto="$(usex mbedtls mbed ossl)" \
+            --with-runstatedir=/run \
+            --with-udevrulesdir="$(get_udevdir)/rules.d" \
+            --with-udevrulesprefix=60- \
+            --with-sysusersdir="/usr/lib/sysusers.d" \
+            --with-tmpfilesdir="/usr/lib/tmpfiles.d"
+        }
+        src_install() {
+          default
+          # no static archives
+          find "${ED}" -name '*.la' -delete || die
+        }
+        pkg_postinst() {
+          einfo "runtime needs a kernel built with CONFIG_TCG_TPM and a TPM device node; the build host kernel is irrelevant"
+          tmpfiles_process tpm2-tss-fapi.conf
+          udev_reload
+        }
+        pkg_postrm() {
+          udev_reload
+        }
+
+  packages:
+    - tpm2-tss:

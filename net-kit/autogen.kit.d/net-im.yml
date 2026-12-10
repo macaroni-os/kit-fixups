@@ -77,8 +77,10 @@ goofcord_src:
             }
 
             src_install() {
-              local appimage="${S}/dist/GoofCord-${PV}-linux-x86_64.AppImage"
-              [[ -f "${appimage}" ]] || die "GoofCord x64 AppImage not produced"
+              local appimage_arch=x86_64
+              [[ ${ARCH} == arm64 ]] && appimage_arch=arm64
+              local appimage="${S}/dist/GoofCord-{{ .Values.pv }}-linux-${appimage_arch}.AppImage"
+              [[ -f "${appimage}" ]] || die "GoofCord ${appimage_arch} AppImage not produced"
 
               cd "${T}" || die
               "${appimage}" --appimage-extract >/dev/null || die "AppImage extraction failed"
@@ -172,7 +174,7 @@ goofcord_bin:
             src_unpack() {
               default
               if use arm64; then
-                S="${WORKDIR}/GoofCord-${PV}-linux-arm64"
+                S="${WORKDIR}/GoofCord-{{ .Values.pv }}-linux-arm64"
               fi
             }
 

@@ -712,3 +712,88 @@ p11-kit:
 
   packages:
     - p11-kit:
+
+# app-crypt/trousers — TCG Software Stack (TSS) v1.1 implementation.
+# Conversion of the frozen tree ebuild, macaroni-os/mark-issues#1002.
+#
+# SourceForge serves the release folder as a JS-rendered page, so
+# builtin-dirlisting has no directory index to parse (the project page and
+# the download host both answer 403 from CI). The documented SourceForge
+# route is the project RDF feed: its items carry the version directory, the
+# <pn>-<ver>.tar.gz asset name and the media:content download URL plus an
+# MD5. No transform is needed — the version is the matcher's first capture
+# group and the asset name is the feed title's basename.
+trousers:
+  generator: builtin-rss
+
+  defaults:
+    category: app-crypt
+    files_dir: "{{ .Values.pn }}"
+    template: ../../templates/simple.tmpl
+    rss:
+      url: https://sourceforge.net/projects/trousers/rss?path=/trousers
+      matcher: 'trousers-([0-9.]+)\.tar\.gz'
+
+  packages:
+    - trousers:
+        vars:
+          desc: An open-source TCG Software Stack (TSS) v1.1 implementation
+          homepage: http://trousers.sf.net
+          license: CPL-1.0 GPL-2
+          inherit:
+            - autotools
+            - udev
+            - user
+            - systemd
+          iuse: doc systemd
+          docs:
+            - AUTHORS
+            - ChangeLog
+            - NICETOHAVES
+            - README
+            - TODO
+          rdepend: |
+            dev-libs/glib:2
+            dev-libs/openssl:0=
+          depend: '${RDEPEND}'
+          bdepend: virtual/pkgconfig
+          patches:
+            - trousers-0.3.13-nouseradd.patch
+            - trousers-0.3.14-Makefile.am-Mark-tddl.a-nodist.patch
+          body: |
+            pkg_setup() {
+              enewgroup tss 59
+              enewuser tss 59 -1 /dev/null tss
+            }
+
+            src_prepare() {
+              default
+              eautoreconf
+            }
+
+            src_configure() {
+              econf --with-gui=openssl
+            }
+
+            src_install() {
+              default
+              find "${ED}" -name '*.la' -delete || die
+
+              keepdir /var/lib/tpm
+              fowners tss:tss /var/lib/tpm
+              use doc && dodoc doc/*
+
+              if use systemd ; then
+                systemd_dounit "${FILESDIR}"/tcsd.service
+              else
+                newinitd "${FILESDIR}"/tcsd.initd tcsd
+              fi
+              newconfd "${FILESDIR}"/tcsd.confd tcsd
+              udev_dorules "${FILESDIR}"/61-trousers.rules
+            }
+
+            pkg_postinst() {
+              einfo "tcsd requires a kernel built with CONFIG_TCG_TPM (and a TPM device node); the build host kernel is irrelevant."
+              elog "If you have problems starting tcsd, please check permissions and"
+              elog "ownership on /dev/tpm* and /var/lib/tpm/system.data"
+            }

@@ -1079,7 +1079,6 @@ dev-ruby-github:
         license: GPL-2 || ( Ruby MIT )
         inherit:
         - ruby-fakegem
-        - prefix
         depend: virtual/ruby-ssl
         rdepend: virtual/ruby-ssl
         body: |
@@ -1094,9 +1093,7 @@ dev-ruby-github:
             sed -i -e '/automatiek/ s:^:#:' -e '/Automatiek/,/^end/ s:^:#:' Rakefile || die
 
             mkdir -p lib/rubygems/defaults || die
-            cp "${FILESDIR}/gentoo-defaults-5.rb" lib/rubygems/defaults/operating_system.rb || die
-
-            eprefixify lib/rubygems/defaults/operating_system.rb
+            cp "${FILESDIR}/rubygems-defaults-5.rb" lib/rubygems/defaults/operating_system.rb || die
 
             if [ -d "${S}/exe" ]; then
               export BIN_EXE_DIR=exe

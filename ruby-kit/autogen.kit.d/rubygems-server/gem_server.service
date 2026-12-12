@@ -1,0 +1,13 @@
+[Unit]
+Description=RubyGems gem server
+After=network.target
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/conf.d/gem_server
+ExecStart=/usr/bin/ruby /usr/bin/gem server ${GEM_SERVER_OPTS}
+User=nobody
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

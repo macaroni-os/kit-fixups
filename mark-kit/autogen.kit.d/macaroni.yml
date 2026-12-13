@@ -69,6 +69,14 @@ macaroni:
             doins "${S}"/contrib/kernel-profiles/debian.yml
             doins "${S}"/contrib/kernel-profiles/macaroni.yml
             doins "${S}"/contrib/kernel-profiles/macaroni-zen.yml
+            insinto /usr/share/macaroni/pam/templates/
+            for f in "${S}"/contrib/pam/templates/{defs.inc,uses.yaml} ; do
+              doins "${f}"
+            done
+            insinto /usr/share/macaroni/pam/templates/pam.d/
+            for f in "${S}"/contrib/pam/templates/pam.d/*.tmpl ; do
+              doins "${f}"
+            done
 
     - gpu-configurator:
         category: app-admin

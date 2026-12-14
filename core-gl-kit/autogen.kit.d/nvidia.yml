@@ -355,7 +355,10 @@ cuda_kit:
           media-libs/glu
         )
       dirs:
+        # CUDA 13.3 renamed this payload from cuda_cccl to cccl; keep both
+        # entries, the install loop skips the one the release does not ship.
         - cuda_cccl
+        - cccl
         - cuda_crt
         - cuda_cudart
         - cuda_cuxxfilt

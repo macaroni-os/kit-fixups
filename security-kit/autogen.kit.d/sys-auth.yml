@@ -75,3 +75,166 @@ rtkit:
 
   packages:
     - rtkit:
+
+
+# sys-auth/pam_mktemp — PAM module that creates per-user private temporary
+# directories (macaroni-os/mark-issues#1056). The GitHub tags stop at
+# PAM_MKTEMP_1_0 and the openwall directory listing is 403, while the
+# released 1.1.1 tarball is served from a fixed path: deliberately pinned
+# builtin-noop (§3.2), bump `versions` and the asset url together.
+pam_mktemp:
+  generator: builtin-noop
+
+  defaults:
+    category: sys-auth
+    files_dir: "{{ .Values.pn }}"
+    template: ../../templates/simple.tmpl
+    assets:
+      - name: '{{ .Values.p }}.tar.gz'
+        url: 'https://www.openwall.com/pam/modules/pam_mktemp/{{ .Values.p }}.tar.gz'
+
+    vars:
+      versions:
+        - '1.1.1'
+      desc: Create per-user private temporary directories during login
+      homepage: https://www.openwall.com/pam/
+      license: BSD-2
+      iuse: +prevent-removal
+      inherit:
+        - pam
+        - toolchain-funcs
+      patches:
+        - pam_mktemp-1.1.1-e2fsprogs-libs.patch
+      rdepend: |
+        sys-libs/pam
+      depend: |
+        ${RDEPEND}
+        prevent-removal? ( sys-kernel/linux-headers )
+      body: |
+        src_compile() {
+          emake \
+            CC="$(tc-getCC)" \
+            CFLAGS="${CFLAGS} -fPIC" \
+            LDFLAGS="${LDFLAGS} --shared -Wl,--version-script,\$(MAP)" \
+            USE_SELINUX=0 \
+            USE_APPEND_FL=$(use prevent-removal && echo 1 || echo 0)
+        }
+        src_install() {
+          dopammod pam_mktemp.so
+          dodoc README
+        }
+
+  packages:
+    - pam_mktemp:
+
+
+# sys-auth/pam_krb5 — Kerberos V PAM authentication module
+# (macaroni-os/mark-issues#1056). Upstream is rra/pam-krb5 (Eyrie), whose
+# tags are `upstream/4.N`; strip the tag namespace for the version and let
+# builtin-github recover the tag archive.
+pam_krb5:
+  generator: builtin-github
+
+  defaults:
+    category: sys-auth
+    template: ../../templates/simple-github.tmpl
+    github:
+      user: rra
+      repo: pam-krb5
+      query: tags
+    transform:
+      - kind: string
+        match: 'upstream/'
+        replace: ''
+    vars:
+      desc: Kerberos V PAM Authentication Module
+      homepage: https://www.eyrie.org/~eagle/software/pam-krb5/
+      license: '|| ( BSD-2 GPL-2 )'
+      inherit:
+        - autotools
+      rdepend: |
+        sys-libs/pam
+        virtual/krb5
+      depend: '${RDEPEND}'
+      # The upstream tests need a populated /etc/krb5.conf.
+      body: |
+        src_configure() {
+          econf --libdir=/$(get_libdir)
+        }
+        src_install() {
+          emake DESTDIR="${D}" install
+          dodoc NEWS README TODO
+          rm "${D}/$(get_libdir)/security/pam_krb5.la" || die
+        }
+
+  packages:
+    - pam_krb5:
+
+
+# sys-auth/pam_passwdqc — PAM password quality module from the passwdqc
+# project (macaroni-os/mark-issues#1056). The atom keeps the name the
+# sys-libs/pam ebuild already forwards (`sys-auth/pam_passwdqc`); the source
+# is openwall/passwdqc (the library and the module share one upstream).
+pam_passwdqc:
+  generator: builtin-github
+
+  defaults:
+    category: sys-auth
+    template: ../../templates/simple-github.tmpl
+    github:
+      user: openwall
+      repo: passwdqc
+      query: tags
+    vars:
+      desc: Password strength checking library (and PAM module)
+      homepage: https://www.openwall.com/passwdqc/
+      license: 'Openwall BSD public-domain'
+      inherit:
+        - pam
+        - toolchain-funcs
+      extra_envs:
+        - 'QA_FLAGS_IGNORED="lib*/security/pam_passwdqc.so usr/lib*/libpasswdqc.so.1"'
+      rdepend: |
+        sys-libs/pam
+      depend: '${RDEPEND}'
+      body: |
+        src_prepare() {
+          default
+          sed -i \
+            -e 's:`uname -s`:Linux:' \
+            -e 's:-fPIE.*::' \
+            -e 's:-Wl,-z,relro.*::' \
+            Makefile || die
+          printf '%s\n' \
+            'min=disabled,24,11,8,7' \
+            'max=72' \
+            'passphrase=3' \
+            'match=4' \
+            'similar=deny' \
+            'random=47' \
+            'enforce=none' \
+            'retry=3' \
+            > passwdqc.conf
+        }
+        _emake() {
+          emake \
+            SHARED_LIBDIR="/usr/$(get_libdir)" \
+            DEVEL_LIBDIR="/usr/$(get_libdir)" \
+            SECUREDIR="$(getpam_mod_dir)" \
+            CONFDIR="/etc/security" \
+            CFLAGS="${CFLAGS} ${CPPFLAGS}" \
+            LDFLAGS="${LDFLAGS}" \
+            CC="$(tc-getCC)" \
+            LD="$(tc-getCC)" \
+            "$@"
+        }
+        src_compile() {
+          _emake all
+        }
+        src_install() {
+          _emake DESTDIR="${ED}" install_lib install_pam install_utils
+          dodoc README PLATFORMS INTERNALS
+        }
+
+  packages:
+    - pam_passwdqc:

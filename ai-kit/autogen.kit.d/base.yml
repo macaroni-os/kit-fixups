@@ -1668,10 +1668,20 @@ maya:
                 maya.py || die "engine-path sed failed (BUILD constant in maya.py)"
               # The same constant is the --exe default of the offline
               # CLIs (tools/maya_quant/kl_eval.py:29, zs_engine.py:22,
-              # tools/strata/glm53_long_gate.py:76).
-              sed -i 's|pathlib\.Path(__file__)\.resolve()\.parents\[2\] / "build" / "maya"|pathlib.Path("/usr/bin") / "maya"|g' \
-                tools/maya_quant/kl_eval.py tools/maya_quant/zs_engine.py \
-                tools/strata/glm53_long_gate.py || die "tools engine-path sed failed"
+              # tools/strata/glm53_long_gate.py:76). Upstream removed
+              # tools/maya_quant/ at 1.1.81, so patch only the files the
+              # release being built ships (1.1.80 still has both).
+              local f
+              for f in tools/maya_quant/kl_eval.py \
+                       tools/maya_quant/zs_engine.py \
+                       tools/strata/glm53_long_gate.py ; do
+                if [[ ! -e ${f} ]] ; then
+                  ewarn "CLI file ${f} is not shipped by this release; skipping its engine-path patch"
+                  continue
+                fi
+                sed -i 's|pathlib\.Path(__file__)\.resolve()\.parents\[2\] / "build" / "maya"|pathlib.Path("/usr/bin") / "maya"|g' \
+                  "${f}" || die "tools engine-path sed failed (${f})"
+              done
               # Model downloads default to ROOT.parent/Maya-data/models
               # (six sites in maya.py): /usr/share/Maya-data on a system
               # prefix. Move the default to the user's home; upstream's

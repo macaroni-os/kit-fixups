@@ -3656,3 +3656,45 @@ rasqal_dirlisting:
 
   packages:
     - rasqal:
+
+opentofu_github:
+  generator: builtin-github
+  defaults:
+    template: ../../templates/simple-github.tmpl
+    category: app-admin
+    github:
+      query: releases
+
+  extensions_defs:
+    golang:
+      opts:
+
+  packages:
+    - opentofu:
+        github:
+          user: opentofu
+        extensions:
+          - golang
+        vars:
+          homepage: https://opentofu.org/
+          desc: OpenTofu is an OSS tool for building, changing, and versioning infrastructure safely and efficiently
+          license: Apache-2.0 BSD BSD-2 MPL-2.0 MIT ISC
+          inherit:
+            - go-module
+          bdepend: dev-lang/go
+          docs:
+            - README.md
+            - CHANGELOG.md
+          body: |
+            src_compile() {
+              export CGO_ENABLED=0
+              go build -x -v -ldflags="-X github.com/opentofu/opentofu/version.dev=no" ./cmd/tofu || die
+            }
+            src_install() {
+              dobin tofu
+              einstalldocs
+            }
+            pkg_postinst() {
+              einfo "If you would like to install shell completions please run:"
+              einfo "    tofu -install-autocomplete"
+            }

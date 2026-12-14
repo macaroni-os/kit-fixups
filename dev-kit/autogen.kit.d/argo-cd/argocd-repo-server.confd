@@ -1,0 +1,11 @@
+# Arguments for the Argo CD repository server.
+#
+# The defaults assume every Argo CD component and Redis run on this host and
+# use plaintext gRPC between them; the listener is bound to localhost, change
+# the address when the repo-server is remote. Add "--kubeconfig
+# /path/to/kubeconfig" (or set KUBECONFIG) when Argo CD settings are read from
+# an out-of-cluster API server, and "--redis 127.0.0.1:6379" when Redis is
+# available. GPG source-integrity verification is disabled below because the
+# upstream gpg-wrapper.sh is not shipped; set ARGOCD_GPG_ENABLED=false and use
+# app-crypt/gnupg plus the upstream wrappers when signature checks are wanted.
+ARGOCD_REPO_SERVER_ARGS="--address 127.0.0.1 --port 8081 --metrics-address 127.0.0.1 --disable-tls --client-ca-path="

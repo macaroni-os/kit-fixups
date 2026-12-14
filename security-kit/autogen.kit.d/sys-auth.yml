@@ -238,3 +238,49 @@ pam_passwdqc:
 
   packages:
     - pam_passwdqc:
+
+
+# sys-auth/pam_radius — PAM to RADIUS authentication module
+# (macaroni-os/mark-issues#1056). Upstream tags stop at release_3_0_0 while
+# master is v4 (VERSION 4.0.0), so the 2026-09-22 snapshot is pinned as
+# version 0.20260922 to its commit hash (builtin-noop, §3.2): bump versions
+# and sha together.
+pam_radius:
+  generator: builtin-noop
+
+  defaults:
+    category: sys-auth
+    template: ../../templates/simple.tmpl
+    assets:
+      - name: '{{ .Values.pn }}-{{ .Values.pv }}.tar.gz'
+        url: 'https://github.com/FreeRADIUS/pam_radius/archive/{{ .Values.sha }}.tar.gz'
+
+    vars:
+      versions:
+        - '0.20260922'
+      sha: 36cf87d0d35f6e943b7038b196a768ce2d39eb7b
+      desc: PAM module for RADIUS authentication
+      homepage: https://github.com/FreeRADIUS/pam_radius
+      license: 'GPL-2'
+      inherit:
+        - pam
+      # GitHub archive root for a commit URL.
+      s: '${WORKDIR}/pam_radius-{{ .Values.sha }}'
+      rdepend: |
+        sys-libs/pam
+      depend: '${RDEPEND}'
+      body: |
+        src_configure() {
+          econf --disable-developer
+        }
+        src_install() {
+          dopammod pam_radius_auth.so
+          # The file contains the RADIUS shared secrets: root only.
+          insopts -m0600
+          insinto /etc
+          doins pam_radius_auth.conf
+          dodoc README.md INSTALL USAGE Changelog
+        }
+
+  packages:
+    - pam_radius:

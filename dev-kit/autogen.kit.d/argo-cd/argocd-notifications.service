@@ -1,0 +1,22 @@
+[Unit]
+Description=Argo CD notifications controller
+Documentation=https://argo-cd.readthedocs.io/
+Wants=network-online.target
+After=network-online.target
+After=argocd-repo-server.service
+
+[Service]
+Type=simple
+User=argocd
+Group=argocd
+WorkingDirectory=/var/lib/argocd
+EnvironmentFile=-/etc/conf.d/argocd-notifications
+Environment=ARGOCD_TLS_DATA_PATH=/var/lib/argocd/tls
+Environment=ARGOCD_SSH_DATA_PATH=/var/lib/argocd/ssh
+Environment=ARGOCD_GPG_DATA_PATH=/var/lib/argocd/gpg
+ExecStart=/usr/bin/argocd-notifications $ARGOCD_NOTIFICATIONS_ARGS
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

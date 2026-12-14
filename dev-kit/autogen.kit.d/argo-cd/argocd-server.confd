@@ -1,0 +1,8 @@
+# Arguments for the Argo CD API server (REST/gRPC + embedded web UI).
+#
+# The defaults assume every Argo CD component and Dex run on this host and use
+# plaintext between them; TLS is expected to be terminated by a reverse proxy
+# (remove --insecure to serve TLS directly). Add "--kubeconfig /path/to/kubeconfig"
+# (or set KUBECONFIG) to read Argo CD settings from an out-of-cluster cluster,
+# and "--redis 127.0.0.1:6379" when Redis is available.
+ARGOCD_SERVER_ARGS="--insecure --repo-server 127.0.0.1:8081 --repo-server-plaintext --dex-server http://127.0.0.1:5556 --dex-server-plaintext"

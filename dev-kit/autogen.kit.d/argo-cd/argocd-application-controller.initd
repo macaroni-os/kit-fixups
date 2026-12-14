@@ -1,0 +1,23 @@
+#!/sbin/openrc-run
+# Distributed under the terms of the GNU General Public License v2
+
+description="Argo CD application controller"
+pidfile="/run/${RC_SVCNAME}.pid"
+error_log="/var/log/argocd/${RC_SVCNAME}.err"
+command="/usr/bin/argocd-application-controller"
+command_args="${ARGOCD_APPLICATION_CONTROLLER_ARGS}"
+command_background=true
+command_user="argocd:argocd"
+retry="TERM/10/KILL/5"
+start_stop_daemon_args="-e ARGOCD_TLS_DATA_PATH=/var/lib/argocd/tls -e ARGOCD_SSH_DATA_PATH=/var/lib/argocd/ssh -e ARGOCD_GPG_DATA_PATH=/var/lib/argocd/gpg"
+
+depend() {
+	need net
+	use redis
+	after argocd-repo-server
+}
+
+start_pre() {
+	checkpath -d -m 0750 -o argocd:argocd /var/log/argocd
+	checkpath -f -m 0640 -o argocd:argocd "${error_log}"
+}

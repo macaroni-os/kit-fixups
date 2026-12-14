@@ -1,0 +1,23 @@
+[Unit]
+Description=Argo CD API server and web UI
+Documentation=https://argo-cd.readthedocs.io/
+Wants=network-online.target
+After=network-online.target
+After=argocd-repo-server.service
+After=redis.service
+
+[Service]
+Type=simple
+User=argocd
+Group=argocd
+WorkingDirectory=/var/lib/argocd
+EnvironmentFile=-/etc/conf.d/argocd-server
+Environment=ARGOCD_TLS_DATA_PATH=/var/lib/argocd/tls
+Environment=ARGOCD_SSH_DATA_PATH=/var/lib/argocd/ssh
+Environment=ARGOCD_GPG_DATA_PATH=/var/lib/argocd/gpg
+ExecStart=/usr/bin/argocd-server $ARGOCD_SERVER_ARGS
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

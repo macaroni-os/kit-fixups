@@ -1,0 +1,109 @@
+# Argo CD: declarative GitOps continuous delivery for Kubernetes.
+# Builds the multi-call binary used by the upstream container image (the CLI is
+# the default entry point; one symlink per component is installed) with the web
+# UI compiled in. The components normally run in Kubernetes; the package also
+# ships OpenRC/systemd units for a control plane hosted on the machine itself.
+argo_cd:
+  generator: builtin-github
+  defaults:
+    category: dev-util
+    template: ../../templates/simple-github.tmpl
+    files_dir: "{{ .Values.pn }}"
+    github:
+      user: argoproj
+      query: releases
+    extensions:
+      - golang
+
+  extensions_defs:
+    golang:
+      opts:
+        # argo-cd vendors gitops-engine as a nested module (replace directive)
+        # that carries its own go.sum.
+        gosum_paths: go.sum,gitops-engine/go.sum
+
+  packages:
+
+    - argo-cd:
+        exclude:
+          - rc
+        vars:
+          desc: "Declarative GitOps continuous delivery tool for Kubernetes"
+          homepage: https://argo-cd.readthedocs.io/ https://github.com/argoproj/argo-cd
+          license: Apache-2.0
+          iuse: systemd
+          inherit:
+            - go-module
+            - systemd
+            - user
+          docs:
+            - README.md
+          # node_modules are not bundled: the upstream UI is compiled with pnpm
+          # from the committed lockfile, so npm and git access is required at
+          # build time.
+          restrict: 'network-sandbox'
+          bdepend: |
+            dev-lang/go
+            dev-util/pnpm-bin
+            dev-vcs/git
+            net-libs/nodejs
+          rdepend: |
+            dev-vcs/git
+          body: |
+            pkg_setup() {
+              # Static ids from macaroni-commons packages/entities/groups.yaml
+              enewgroup argocd 550
+              enewuser argocd 550 -1 /var/lib/argocd argocd
+            }
+            src_compile() {
+              export HOME="${T}/home"
+              export PNPM_HOME="${T}/pnpm-store"
+              mkdir -p "${HOME}" "${PNPM_HOME}" || die
+              pushd ui >/dev/null || die
+              # The lockfile pins pnpm 12; the release branches also carry the
+              # 10.x line, whose self-management would try to switch versions.
+              echo "manage-package-manager-versions=false" > .npmrc || die
+              pnpm install --frozen-lockfile || die
+              pnpm build || die
+              popd >/dev/null || die
+
+              # Portage LDFLAGS are not Go linker flags: keep the upstream
+              # Makefile's own ldflags instead of appending them.
+              unset LDFLAGS
+              GIT_COMMIT="{{ .Values.sha }}" \
+              GIT_TAG="v{{ .Values.pv }}" \
+              GIT_TREE_STATE="clean" \
+              emake argocd-all
+            }
+            src_install() {
+              dobin dist/argocd
+              local component
+              for component in server repo-server cmp-server application-controller dex notifications applicationset-controller k8s-auth commit-server ; do
+                dosym argocd "/usr/bin/argocd-${component}"
+              done
+              einstalldocs
+
+              newconfd "${FILESDIR}/argocd-server.confd" argocd-server
+              newconfd "${FILESDIR}/argocd-repo-server.confd" argocd-repo-server
+              newconfd "${FILESDIR}/argocd-application-controller.confd" argocd-application-controller
+              newconfd "${FILESDIR}/argocd-applicationset-controller.confd" argocd-applicationset-controller
+              newconfd "${FILESDIR}/argocd-notifications.confd" argocd-notifications
+              if use systemd ; then
+                systemd_dounit "${FILESDIR}/argocd-server.service"
+                systemd_dounit "${FILESDIR}/argocd-repo-server.service"
+                systemd_dounit "${FILESDIR}/argocd-application-controller.service"
+                systemd_dounit "${FILESDIR}/argocd-applicationset-controller.service"
+                systemd_dounit "${FILESDIR}/argocd-notifications.service"
+              else
+                newinitd "${FILESDIR}/argocd-server.initd" argocd-server
+                newinitd "${FILESDIR}/argocd-repo-server.initd" argocd-repo-server
+                newinitd "${FILESDIR}/argocd-application-controller.initd" argocd-application-controller
+                newinitd "${FILESDIR}/argocd-applicationset-controller.initd" argocd-applicationset-controller
+                newinitd "${FILESDIR}/argocd-notifications.initd" argocd-notifications
+              fi
+
+              diropts -m 0700 -o argocd -g argocd
+              keepdir /var/lib/argocd /var/lib/argocd/tls /var/lib/argocd/ssh /var/lib/argocd/gpg
+              diropts -m 0750 -o argocd -g argocd
+              keepdir /var/log/argocd
+            }

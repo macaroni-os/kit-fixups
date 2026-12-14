@@ -1,0 +1,48 @@
+#!/sbin/openrc-run
+# Distributed under the terms of the GNU General Public License v2
+
+description="LogMeIn Hamachi VPN tunneling engine"
+
+CONFDIR=${CONFDIR:-"/var/lib/logmein-hamachi"}
+NICKNAME=${NICKNAME:-""}
+WAIT=${WAIT:-"2"}
+
+# The engine daemonises itself and writes its own pid file
+command="/opt/logmein-hamachi/bin/hamachid"
+command_args="-c ${CONFDIR}"
+pidfile="/run/logmein-hamachi/hamachid.pid"
+
+depend() {
+	need net
+	use dns
+}
+
+checktun() {
+	[ -e /dev/net/tun ] && return 0
+	[ "$(uname -s)" = "Linux" ] || return 0
+	modprobe tun >/dev/null 2>&1
+}
+
+start_pre() {
+	if ! checktun ; then
+		eerror "TUN/TAP support is not available in the running kernel (CONFIG_TUN)"
+		return 1
+	fi
+
+	checkpath -q -d -m 0755 /run/logmein-hamachi
+	checkpath -q -d -m 0755 "${CONFDIR}"
+}
+
+start_post() {
+	# Auto-login is opt-in and OpenRC-only: without NICKNAME the engine stays offline
+	[ -n "${NICKNAME}" ] || return 0
+
+	# The engine needs a moment before it accepts IPC commands
+	sleep "${WAIT}"
+
+	if hamachi login > /dev/null && hamachi set-nick "${NICKNAME}" > /dev/null ; then
+		einfo "Logged in to Hamachi as ${NICKNAME}"
+	else
+		ewarn "Hamachi login failed; the engine is up, log in with 'hamachi login'"
+	fi
+}

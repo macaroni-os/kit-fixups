@@ -1,0 +1,14 @@
+[Unit]
+Description=LogMeIn Hamachi VPN tunneling engine
+Documentation=https://vpn.net/
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=forking
+EnvironmentFile=-/etc/conf.d/logmein-hamachi
+ExecStart=/opt/logmein-hamachi/bin/hamachid -c ${CONFDIR}
+PIDFile=/run/logmein-hamachi/hamachid.pid
+
+[Install]
+WantedBy=multi-user.target

@@ -239,6 +239,59 @@ pam_passwdqc:
   packages:
     - pam_passwdqc:
 
+# sys-auth/pam_pwquality — the pam_pwquality PAM module from the
+# libpwquality sources (macaroni-os/mark-issues#1055 review). Split from
+# dev-libs/libpwquality so sys-libs/pam can pull the module through PDEPEND
+# without the libpwquality[pam] -> sys-libs/pam dependency cycle.
+pam_pwquality:
+  generator: builtin-github
+
+  defaults:
+    category: sys-auth
+    template: ../../templates/simple-github.tmpl
+    github:
+      user: libpwquality
+      repo: libpwquality
+      query: releases
+    transform:
+      - kind: string
+        match: 'libpwquality-'
+        replace: ''
+    vars:
+      desc: PAM module for password quality checking
+      homepage: https://github.com/libpwquality/libpwquality
+      license: '|| ( BSD GPL-2 )'
+      inherit:
+        - autotools
+        - pam
+      bdepend: |
+        sys-devel/gettext
+        virtual/pkgconfig
+      rdepend: |
+        dev-libs/libpwquality
+        sys-libs/pam
+      depend: '${RDEPEND}'
+      body: |
+        src_prepare() {
+          default
+          eautoreconf
+        }
+        src_configure() {
+          econf \
+            --libdir=/usr/$(get_libdir) \
+            --enable-pam \
+            --with-securedir=$(getpam_mod_dir) \
+            --disable-python-bindings \
+            --disable-static
+        }
+        src_install() {
+          dopammod src/.libs/pam_pwquality.so
+          doman doc/man/pam_pwquality.8
+        }
+
+  packages:
+    - pam_pwquality:
+
 
 # sys-auth/pam_radius — PAM to RADIUS authentication module
 # (macaroni-os/mark-issues#1056). Upstream tags stop at release_3_0_0 while

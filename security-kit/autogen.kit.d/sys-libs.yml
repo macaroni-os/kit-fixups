@@ -291,141 +291,114 @@ cracklib-python:
               popd > /dev/null || die
             }
 
-# sys-libs/pam — Linux-PAM (macaroni-os/mark-issues#1032).
+# sys-libs/pam — Linux-PAM (macaroni-os/mark-issues#1032; follow-up from
+# macaroni-os/mark-issues#1055).
 #
-# The tree shipped a 2019 master snapshot (1.3.1.20190226, commit b136bff)
-# plus the Red Hat pam_faillock backport; the PAM stack files came from an
-# embedded pambase-20190402 asset inside the same ebuild. macaronictl
-# >= 0.11.0 now generates them from /usr/share/macaroni/pam/templates in
-# pkg_postinst, so the embedded pambase asset and its two patches are gone.
-#
-# Deliberately pinned with builtin-noop: macaronictl 0.11.0's templates
-# still emit pam_tally2 in pam.d/system-login unless the `minimal` USE is
-# enabled and pam_cracklib by default, and upstream removed both modules in
-# 1.5.0 (NEWS: "Removed deprecated pam_cracklib module"; "Removed
-# deprecated pam_tally and pam_tally2 modules"; probe 2026-12-13: the v1.4.0
-# module list still carries them, v1.5.0 and v1.7.4 do not). Moving to the
-# 1.5+/meson line would leave the generated stack pointing at modules no
-# longer built. The pin rides the exact tree snapshot; the v1.3.1 tag
-# cannot be used because the faillock backport does not apply to it
-# (modules/Makefile.am hunk FAILED on dry-run) while it applies cleanly to
-# b136bff. Flip to builtin-github + meson and drop both patches once the
-# templates migrate to pam_faillock/pam_passwdqc.
+# Linux-PAM 1.5+ dropped pam_tally2/pam_cracklib and moved to meson. The
+# macaronictl templates (>= 0.12.0) generate the pam_faillock/pam_pwquality
+# stack, so the 2019 snapshot pin, the Red Hat faillock backport and the
+# autotools BROWSER workaround are no longer needed.
 pam:
-  generator: builtin-noop
+  generator: builtin-github
 
   defaults:
     category: sys-libs
-    files_dir: "{{ .Values.pn }}"
     template: ../../templates/simple.tmpl
-    # Tag endpoints cannot express the snapshot stamp: pin the distfile to
-    # the exact commit and let mark-devkit digest this URL.
+    github:
+      user: linux-pam
+      repo: linux-pam
+      query: releases
+    exclude:
+      - rc
+    transform:
+      - kind: string
+        match: 'Linux-PAM '
+        replace: ''
     assets:
-      - name: '{{ .Values.pn }}-{{ .Values.pv }}.tar.gz'
-        url: 'https://github.com/linux-pam/linux-pam/archive/{{ .Values.sha }}.tar.gz'
+      - name: '{{ .Values.pn }}-{{ .Values.pv }}.tar.xz'
+        matcher: 'Linux-PAM-{{ .Values.pv }}\.tar\.xz$'
 
     vars:
-      versions:
-        - '1.3.1.20190226'
-      sha: b136bff25e93be6f11de74aca03569022364b973
       desc: Linux-PAM (Pluggable Authentication Modules)
       homepage: https://github.com/linux-pam/linux-pam
       license: '|| ( BSD GPL-2 )'
-      iuse: audit berkdb +cracklib debug minimal mktemp nis nls +nullok pam_krb5 pam_ssh passwdqc +pie securetty selinux +sha512 static-libs
+      # cracklib is the deprecated alias pambase forwards (pam[cracklib=]);
+      # it selects the pam_pwquality module from dev-libs/libpwquality.
+      iuse: audit debug minimal mktemp nis nls +nullok pam_krb5 pam_radius pam_ssh passwdqc +pie +cracklib securetty selinux +sha512
       inherit:
-        - autotools
-        - db-use
+        - meson
         - fcaps
-        - toolchain-funcs
-      # GitHub archive root for a commit URL.
-      s: '${WORKDIR}/linux-pam-{{ .Values.sha }}'
-      patches:
-        - pam-remove-browsers.patch
-        - pam-1.3.1-faillock.patch
+      # Official release tarball root.
+      s: '${WORKDIR}/Linux-PAM-{{ .Values.pv }}'
       bdepend: |
         app-arch/xz-utils
-        app-portage/portage-utils
-        app-text/docbook-xml-dtd:4.1.2
-        app-text/docbook-xml-dtd:4.3
-        app-text/docbook-xml-dtd:4.4
-        app-text/docbook-xml-dtd:4.5
+        app-text/docbook-xsl-ns-stylesheets
         dev-libs/libxslt
         sys-devel/flex
         virtual/pkgconfig
+        || ( sys-devel/bison dev-util/byacc )
         nls? ( sys-devel/gettext )
       rdepend: |
         audit? ( sys-process/audit )
-        berkdb? ( sys-libs/db:= )
-        cracklib? ( sys-libs/cracklib )
-        nis? ( net-libs/libtirpc )
+        nis? ( net-libs/libnsl net-libs/libtirpc )
         nls? ( virtual/libintl )
         selinux? ( sys-libs/libselinux )
-        >=app-admin/macaronictl-0.11.0
+        cracklib? ( dev-libs/libpwquality )
+        sys-libs/libxcrypt
+        >=app-admin/macaronictl-0.12.0
         !sys-auth/openpam
         !sys-auth/pam_userdb
       depend: '${RDEPEND}'
       pdepend: |
+        cracklib? ( sys-auth/pam_pwquality )
         mktemp? ( sys-auth/pam_mktemp )
         pam_krb5? ( sys-auth/pam_krb5 )
+        pam_radius? ( sys-auth/pam_radius )
         passwdqc? ( sys-auth/pam_passwdqc )
       body: |
-        src_prepare() {
-          default
-          # No git checkout: eautoreconf cannot derive the changelog.
-          touch ChangeLog || die
-          eautoreconf
-        }
-
         src_configure() {
-          # Do not let user's BROWSER setting mess us up. #549684
-          unset BROWSER
-          # Do not link libxcrypt in by default (not tracked by this ebuild).
-          export ac_cv_header_xcrypt_h=no
+          # docbook5 validation and the index browser are not packaged in the
+          # tree; the XSL NS stylesheets still generate the man pages.
+          cat > "${T}/meson.native.ini" <<-EOF
+          [binaries]
+          xmlcatalog='true'
+          xmllint='true'
+          elinks='true'
+          w3m='true'
+          EOF
 
-          local myconf=(
-            --with-db-uniquename=-$(db_findver sys-libs/db)
-            --enable-securedir="/$(get_libdir)/security"
-            --libdir=/usr/$(get_libdir)
-            --disable-prelude
-            $(use_enable audit)
-            $(use_enable berkdb db)
-            $(use_enable cracklib)
-            $(use_enable debug)
-            $(use_enable nis)
-            $(use_enable nls)
-            $(use_enable pie)
-            $(use_enable selinux)
-            $(use_enable static-libs static)
-            --enable-isadir='.'
+          local emesonargs=(
+            --native-file "${T}/meson.native.ini"
+            -Daudit=$(usex audit enabled disabled)
+            -Dnis=$(usex nis enabled disabled)
+            -Di18n=$(usex nls enabled disabled)
+            -Dselinux=$(usex selinux enabled disabled)
+            -Dpam-debug=$(usex debug true false)
+            -Db_pie=$(usex pie true false)
+            -Ddocs=enabled
+            -Disadir='.'
+            -Dxml-catalog=/etc/xml/catalog
+            -Dsbindir=/sbin
+            -Dsecuredir=/$(get_libdir)/security
+            -Ddocdir=/usr/share/doc/{{ .Values.pf }}
+            -Dhtmldir=/usr/share/doc/{{ .Values.pf }}/html
+            -Dpdfdir=/usr/share/doc/{{ .Values.pf }}/pdf
+            -Dvendordir=/usr/share/pam
+            -Dpam_unix=enabled
+            -Dpam_lastlog=enabled
+            -Deconf=disabled
+            -Dpam_userdb=disabled
+            -Dexamples=false
           )
-          ECONF_SOURCE="${S}" econf "${myconf[@]}"
-        }
-
-        src_compile() {
-          emake -C "${S}/modules/pam_faillock" -f "${S}/modules/pam_faillock/Makefile" -f "${S}/Make.xml.rules" faillock.8 pam_faillock.8
-          emake sepermitlockdir=/run/sepermit
+          meson_src_configure
         }
 
         src_install() {
-          emake DESTDIR="${D}" install sepermitlockdir=/run/sepermit
-          gen_usr_ldscript -a pam pamc pam_misc
-
-          local lib
-          for lib in pam pamc pam_misc ; do
-            if ! [[ -f "${ED}"/$(get_libdir)/lib${lib}$(get_libname) ]] ; then
-              dosym lib${lib}$(get_libname 0) /$(get_libdir)/lib${lib}$(get_libname)
-            fi
-          done
-
-          keepdir /var/log/faillock
-          find "${ED}" -type f -name '*.la' -delete || die
-
-          if use selinux ; then
-            dodir /usr/lib/tmpfiles.d
-            cat - > "${D}"/usr/lib/tmpfiles.d/${CATEGORY}:${PN}:${SLOT}.conf <<-EOF
-              d /run/sepermit 0755 root root
-            EOF
-          fi
+          meson_src_install
+          # pam_faillock tallies in RUNSTATEDIR/faillock (/run/faillock).
+          insinto /usr/lib/tmpfiles.d
+          printf 'd /run/faillock 0755 root root\n' > "${T}/sys-libs-pam.conf"
+          doins "${T}/sys-libs-pam.conf"
         }
 
         pkg_postinst() {
@@ -440,19 +413,25 @@ pam:
           ewarn ""
           ewarn "Alternatively, simply reboot your system."
 
-          # The pam_unix module needs to check the password of the user which requires
-          # read access to /etc/shadow only.
+          # The pam_unix module needs to check the password of the user which
+          # requires read access to /etc/shadow only.
           fcaps cap_dac_override sbin/unix_chkpwd
 
           local pam_use=""
           local flag
-          for flag in cracklib debug minimal mktemp nullok pam_krb5 pam_ssh passwdqc securetty selinux sha512 ; do
+          for flag in debug minimal mktemp nullok pam_krb5 pam_radius pam_ssh passwdqc securetty selinux sha512 ; do
             if use "${flag}" ; then
               pam_use+="${flag},"
             else
               pam_use+="-${flag},"
             fi
           done
+          # cracklib is the deprecated pambase name for the pwquality check.
+          if use cracklib ; then
+            pam_use+="pwquality,"
+          else
+            pam_use+="-pwquality,"
+          fi
           pam_use="${pam_use%,}"
 
           ebegin "Generating the PAM configuration files"

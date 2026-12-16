@@ -478,19 +478,17 @@ libpwquality:
           desc: Library for password quality checking and generating random passwords
           license: '|| ( BSD GPL-2 )'
           python_compat: python3+
-          iuse: pam python static-libs
+          iuse: python static-libs
           required_use: 'python? ( ${PYTHON_REQUIRED_USE} )'
           inherit:
             - autotools
             - ltprune
-            - pam
             - python-single-r1
           bdepend: |
             sys-devel/gettext
             virtual/pkgconfig
           rdepend: |
             sys-libs/cracklib:=[static-libs(+)?]
-            pam? ( sys-libs/pam )
             python? ( ${PYTHON_DEPS} )
           depend: '${RDEPEND}'
           body: |
@@ -504,8 +502,7 @@ libpwquality:
             src_configure() {
               local myeconfargs=(
                 --libdir=/usr/$(get_libdir)
-                $(use_enable pam)
-                --with-securedir=$(getpam_mod_dir)
+                --disable-pam
                 $(use_enable python python-bindings)
                 $(use_enable static-libs static)
               )

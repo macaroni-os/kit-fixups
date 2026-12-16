@@ -108,6 +108,83 @@ net_vpn_dirlisting:
               newins "${FILESDIR}"/torrc-r1 torrc
             }
 
+    - logmein-hamachi:
+        # Proprietary client: upstream publishes its Linux builds only as fixed
+        # files on this page - no repository, no releases/tags feed and no
+        # autoindex. The x64 link is the single version candidate; each build is
+        # an asset so SRC_URI never depends on which link drove the version
+        # (macaroni-os/mark-issues#1046).
+        dir:
+          url: https://vpn.net/linux
+          matcher: 'logmein-hamachi-[0-9.]+-x64\.tgz$'
+        transform:
+          - kind: string
+            match: 'logmein-hamachi-'
+            replace: ''
+          - kind: string
+            match: '-x64.tgz'
+            replace: ''
+        assets:
+          - name: "{{ .Values.pn }}-{{ .Values.version }}-x86.tgz"
+            url: "https://vpn.net/installers/{{ .Values.pn }}-{{ .Values.version }}-x86.tgz"
+            use: x86
+          - name: "{{ .Values.pn }}-{{ .Values.version }}-x64.tgz"
+            url: "https://vpn.net/installers/{{ .Values.pn }}-{{ .Values.version }}-x64.tgz"
+            use: amd64
+          - name: "{{ .Values.pn }}-{{ .Values.version }}-armhf.tgz"
+            url: "https://vpn.net/installers/{{ .Values.pn }}-{{ .Values.version }}-armhf.tgz"
+            use: arm
+        vars:
+          desc: LogMeIn Hamachi VPN tunneling engine
+          homepage: https://vpn.net/
+          license: LogMeIn
+          iuse: amd64 arm systemd x86
+          # Upstream ships no aarch64 build, so arm64 is not installable.
+          required_use: '|| ( amd64 arm x86 )'
+          inherit:
+            - systemd
+          # The distfile carries one prebuilt, already stripped ELF engine.
+          restrict: strip
+          extra_envs:
+            - 'QA_PREBUILT="/opt/{{ .Values.pn }}/bin/hamachid"'
+          docs:
+            - CHANGES
+            - README
+            - LICENSE
+          body: |
+            post_src_unpack() {
+              mv {{ .Values.p }}-* "${S}" || die
+            }
+
+            src_install() {
+              into /opt/{{ .Values.pn }}
+              dobin hamachid dnsup dnsdown
+
+              # The engine is the client too: it dispatches on argv[0], which
+              # is the symlink upstream's own installer creates.
+              dosym ../../opt/{{ .Values.pn }}/bin/hamachid /usr/bin/hamachi
+
+              keepdir /var/lib/{{ .Values.pn }}
+
+              newconfd "${FILESDIR}/{{ .Values.pn }}.confd" {{ .Values.pn }}
+
+              if use systemd ; then
+                systemd_dounit "${FILESDIR}/{{ .Values.pn }}.service"
+              else
+                newinitd "${FILESDIR}/{{ .Values.pn }}.initd" {{ .Values.pn }}
+              fi
+
+              einstalldocs
+            }
+
+            pkg_postinst() {
+              einfo "Start the engine with 'rc-service {{ .Values.pn }} start', then drive it with"
+              einfo "'hamachi login' and 'hamachi join <network>'."
+              einfo "The TUN/TAP driver (CONFIG_TUN) is required in the running kernel."
+              einfo "To use the client as a non-root user, add a newline terminated line"
+              einfo "'Ipc.User      <login name>' to"
+              einfo "/var/lib/{{ .Values.pn }}/h2-engine-override.cfg and restart the engine."
+            }
 net_dns_dirlisting:
   generator: builtin-dirlisting
   template:

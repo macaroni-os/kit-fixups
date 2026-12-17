@@ -670,3 +670,260 @@ oracle_jdk_bin:
           - '<28'
         vars:
           slot: "27"
+
+openjdk:
+  generator: builtin-github
+  template:
+    engine: helm
+
+  defaults:
+    files_dir: "{{ .Values.pn }}"
+    template: ../../templates/simple.tmpl
+    category: dev-java
+    github:
+      user: openjdk
+      query: tags
+      num_pages: 3
+      # Only GA tags are tracked; upstream build tags (+N) are pre-GA builds.
+      match: '^jdk-(25|27)\.[0-9.]+-ga$'
+    transform:
+      # GA tags do not carry the build number; pin the build suffix to the
+      # current GA build (25.0.5.1+2, 27.0.1.1+4). Update when upstream GA moves.
+      - kind: regex
+        match: '^jdk-(25\.[0-9.]+)-ga$'
+        replace: '${1}_p2'
+      - kind: regex
+        match: '^jdk-(27\.[0-9.]+)-ga$'
+        replace: '${1}_p4'
+    vars:
+      inherit:
+        - check-reqs
+        - flag-o-matic
+        - java-pkg-2
+        - java-vm-2
+        - multiprocessing
+        - toolchain-funcs
+      license: GPL-2-with-classpath-exception
+      homepage: https://openjdk.org
+      desc: Open source implementation of the Java programming language
+      iuse: alsa cups debug doc examples headless-awt +jbootstrap selinux source static-libs +system-bootstrap
+      cdepend: |
+        media-libs/freetype
+        media-libs/giflib
+        media-libs/harfbuzz
+        media-libs/libpng
+        media-libs/lcms
+        sys-libs/zlib
+        media-libs/libjpeg-turbo
+        !headless-awt? (
+          x11-libs/libX11
+          x11-libs/libXext
+          x11-libs/libXi
+          x11-libs/libXrandr
+          x11-libs/libXrender
+          x11-libs/libXt
+          x11-libs/libXtst
+        )
+      rdepend: |
+        ${CDEPEND}
+        sys-apps/baselayout-java
+        alsa? ( media-libs/alsa-lib )
+        cups? ( net-print/cups )
+        selinux? ( sec-policy/selinux-java )
+      depend: |
+        ${CDEPEND}
+        app-arch/zip
+        media-libs/alsa-lib
+        net-print/cups
+        !headless-awt? ( x11-base/xorg-proto )
+        system-bootstrap? (
+          || (
+            dev-java/openjdk-bin:{{ .Values.slot }}
+          )
+        )
+      s: '${WORKDIR}/{{ .Values.github_repo }}-jdk-{{ regexReplaceAll "_p[0-9]+$" .Values.pv "-ga" }}'
+      body: |
+        openjdk_check_requirements() {
+          local M
+          M=2048
+          M=$(( $(usex jbootstrap 2 1) * $M ))
+          M=$(( $(usex debug 3 1) * $M ))
+          M=$(( $(usex doc 320 0) + $(usex source 128 0) + 192 + $M ))
+          CHECKREQS_DISK_BUILD=${M}M check-reqs_pkg_${EBUILD_PHASE}
+        }
+
+        pkg_pretend() {
+          openjdk_check_requirements
+          if [[ ${MERGE_TYPE} != binary ]]; then
+            has ccache ${FEATURES} && die "FEATURES=ccache doesn't work with ${PN}"
+          fi
+        }
+
+        pkg_setup() {
+          openjdk_check_requirements
+          java-vm-2_pkg_setup
+          [[ ${MERGE_TYPE} == "binary" ]] && return
+          JAVA_PKG_WANT_BUILD_VM="openjdk-{{ .Values.slot }} openjdk-bin-{{ .Values.slot }}"
+          JAVA_PKG_WANT_SOURCE="{{ .Values.slot }}"
+          JAVA_PKG_WANT_TARGET="{{ .Values.slot }}"
+        }
+
+        src_prepare() {
+          default
+          chmod +x configure || die
+        }
+
+        src_configure() {
+          local myconf=()
+          {{- $ver := regexReplaceAll "_p[0-9]+$" .Values.pv "" }}
+          {{- $build := regexFind "[0-9]+$" .Values.pv }}
+          ARM_XPAK="{{ .Values.arm_xpak }}"
+          if has_version dev-java/openjdk:{{ .Values.slot }}; then
+            export JDK_HOME=${BROOT}/usr/$(get_libdir)/openjdk-{{ .Values.slot }}
+          elif ! use system-bootstrap ; then
+            local xpakvar="${ARCH^^}_XPAK"
+            export JDK_HOME="${WORKDIR}/openjdk-bootstrap-${!xpakvar}"
+          else
+            JDK_HOME=$(best_version -b dev-java/openjdk-bin:{{ .Values.slot }})
+            [[ -n ${JDK_HOME} ]] || die "Build VM not found!"
+            JDK_HOME=${JDK_HOME#*/}
+            JDK_HOME=${BROOT}/opt/${JDK_HOME%-r*}
+            export JDK_HOME
+          fi
+          filter-flags -fexceptions
+          filter-lto
+          filter-flags -fdevirtualize-at-ltrans
+          myconf+=(
+            --disable-ccache
+            --disable-precompiled-headers
+            --disable-warnings-as-errors
+            --enable-full-docs=no
+            --with-boot-jdk="${JDK_HOME}"
+            --with-extra-cflags="${CFLAGS}"
+            --with-extra-cxxflags="${CXXFLAGS}"
+            --with-extra-ldflags="${LDFLAGS}"
+            --with-freetype=system
+            --with-giflib=system
+            --with-harfbuzz=system
+            --with-lcms=system
+            --with-libjpeg=system
+            --with-libpng=system
+            --with-stdc++lib=dynamic
+            --with-native-debug-symbols=$(usex debug internal none)
+            --with-vendor-name="MacaroniOS"
+            --with-vendor-url="https://www.macaronios.org"
+            --with-vendor-bug-url="https://github.com/macaroni-os/mark-issues/issues"
+            --with-vendor-vm-bug-url="https://github.com/macaroni-os/mark-issues/issues"
+            --with-vendor-version-string="{{ .Values.pvr }}"
+            --with-version-pre=""
+            --with-version-string="{{ $ver }}"
+            --with-version-build="{{ $build }}"
+            --with-zlib=system
+            --enable-jvm-feature-dtrace=no
+            --enable-headless-only=$(usex headless-awt yes no)
+            $(tc-is-clang && echo "--with-toolchain-type=clang")
+          )
+          use riscv && myconf+=( --with-boot-jdk-jvmargs="-Djdk.lang.Process.launchMechanism=vfork" )
+          if ! use system-bootstrap ; then
+            addpredict /dev/random
+            addpredict /proc/self/coredump_filter
+          fi
+          (
+            unset _JAVA_OPTIONS JAVA JAVA_TOOL_OPTIONS JAVAC XARGS
+            CFLAGS= CXXFLAGS= LDFLAGS= \
+            CONFIG_SITE=/dev/null \
+            econf "${myconf[@]}"
+          )
+        }
+
+        src_compile() {
+          export MAKEOPTS="-j$(makeopts_jobs) -l$(makeopts_loadavg)"
+          unset GNUMAKEFLAGS MAKEFLAGS
+          local myemakeargs=(
+            JOBS=$(makeopts_jobs)
+            LOG=debug
+            CFLAGS_WARNINGS_ARE_ERRORS=
+            OPTIMIZATION=
+            JVM_OPTIMIZATION=
+            NICE=
+            $(usex doc docs '')
+            $(usex jbootstrap bootcycle-images product-images)
+            $(usex static-libs static-libs-image '')
+          )
+          emake "${myemakeargs[@]}" -j1
+        }
+
+        src_install() {
+          local dest="/usr/$(get_libdir)/{{ .Values.pn }}-{{ .Values.slot }}"
+          local ddest="${ED}/${dest#/}"
+          docompress "${dest}/man"
+          cd "${S}"/build/*-release/images/jdk || die
+          mkdir .systemPrefs || die
+          touch .systemPrefs/.system.lock || die
+          touch .systemPrefs/.systemRootModFile || die
+          if ! use alsa ; then
+            rm -v lib/libjsound.* || die
+          fi
+          if ! use examples ; then
+            rm -vr demo/ || die
+          fi
+          if ! use source ; then
+            rm -v lib/src.zip || die
+          fi
+          rm -v lib/security/cacerts || die
+          dodir "${dest}"
+          cp -pPR * .systemPrefs "${ddest}" || die
+          dosym ../../../../../etc/ssl/certs/java/cacerts "${dest}"/lib/security/cacerts
+          java-vm_set-pax-markings "${ddest}"
+          einfo "Creating the Class Data Sharing archives and disabling usage tracking"
+          "${ddest}/bin/java" -server -Xshare:dump -Djdk.disableLastUsageTracking || die
+          java-vm_install-env "${FILESDIR}"/${PN}.env.sh
+          java-vm_revdep-mask "${dest}"
+          java-vm_sandbox-predict /dev/random /proc/self/coredump_filter
+          if use doc ; then
+            docinto html
+            dodoc -r "${S}"/build/*-release/images/docs/*
+          fi
+          if use static-libs ; then
+            cd "${S}"/build/*-release/images/static-libs || die
+            cp -pPR * "${ddest}" || die
+          fi
+        }
+
+        pkg_postinst() {
+          java-vm-2_pkg_postinst
+        }
+
+  packages:
+    # Java 25 LTS
+    - openjdk:
+        github:
+          repo: jdk25u
+        selector:
+          - '>=25'
+          - '<26'
+        assets:
+          - name: '{{ .Values.p }}.tar.gz'
+            url: 'https://github.com/openjdk/{{ .Values.github_repo }}/archive/jdk-{{ regexReplaceAll "_p[0-9]+$" .Values.pv "-ga" }}.tar.gz'
+          - name: 'openjdk-bootstrap-25.0.4.1_p1-arm.tar.xz'
+            url: 'https://distfiles.gentoo.org/pub/dev/arthurzam@gentoo.org/dev-java/openjdk/openjdk-bootstrap-25.0.4.1_p1-arm.tar.xz'
+            use: arm
+        vars:
+          slot: "25"
+          arm_xpak: "25.0.4.1_p1"
+          required_use: '!system-bootstrap? ( jbootstrap ) !system-bootstrap? ( arm )'
+
+    # Java 27
+    - openjdk:
+        github:
+          repo: jdk27u
+        selector:
+          - '>=27'
+          - '<28'
+        assets:
+          - name: '{{ .Values.p }}.tar.gz'
+            url: 'https://github.com/openjdk/{{ .Values.github_repo }}/archive/jdk-{{ regexReplaceAll "_p[0-9]+$" .Values.pv "-ga" }}.tar.gz'
+        vars:
+          slot: "27"
+          arm_xpak: ""
+          required_use: '!system-bootstrap? ( jbootstrap ) system-bootstrap'

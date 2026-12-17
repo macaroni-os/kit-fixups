@@ -552,3 +552,121 @@ virtual_jre:
               dev-java/openjdk-jre-bin:${SLOT}[gentoo-vm(+)]
               dev-java/openjdk-jre:${SLOT}[gentoo-vm(+)]
             )
+oracle_jdk_bin:
+  generator: builtin-dirlisting
+  template:
+    engine: helm
+
+  defaults:
+    files_dir: "{{ .Values.pn }}"
+    template: ../../templates/simple.tmpl
+    category: dev-java
+    # Oracle release-notes page returns 403 to mark-devkit default client;
+    # browser UA makes it fetch 200.
+    override_user_agent: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36
+    # Oracle publishes fixed archive files behind a non-browsable directory
+    # (https://download.oracle.com/java/25/archive/ returns 404). The per-major
+    # release-notes page lists version-specific relnotes hrefs (25-0-5-1 ->
+    # 25.0.5.1) and the archive asset URLs are rendered from slot + version.
+    dir:
+      url: 'https://www.oracle.com/java/technologies/javase/{{ .Values.slot }}u-relnotes.html'
+      matcher: '{{ .Values.slot }}-0-[0-9-]+-relnotes\.html'
+    transform:
+      - kind: regex
+        match: '#.*'
+        replace: ''
+      - kind: string
+        match: '-relnotes.html'
+        replace: ''
+      - kind: string
+        match: '-'
+        replace: '.'
+    assets:
+      - name: 'jdk-{{ .Values.pv }}_linux-x64_bin.tar.gz'
+        url: 'https://download.oracle.com/java/{{ .Values.slot }}/archive/jdk-{{ .Values.pv }}_linux-x64_bin.tar.gz'
+        use: amd64
+      - name: 'jdk-{{ .Values.pv }}_linux-aarch64_bin.tar.gz'
+        url: 'https://download.oracle.com/java/{{ .Values.slot }}/archive/jdk-{{ .Values.pv }}_linux-aarch64_bin.tar.gz'
+        use: arm64
+    vars:
+      inherit:
+        - java-vm-2
+      license: Oracle-no-fee
+      restrict: preserve-libs strip
+      extra_envs:
+        - 'QA_PREBUILT="*"'
+      homepage: https://www.oracle.com/java/technologies/downloads/
+      desc: Prebuilt Java JDK binaries provided by Oracle
+      keywords: amd64 arm64
+      iuse: alsa cups headless-awt selinux source cacerts
+      rdepend: |
+        app-eselect/eselect-java
+        media-libs/fontconfig:1.0
+        media-libs/freetype:2
+        media-libs/harfbuzz
+        sys-apps/baselayout-java
+        sys-libs/glibc
+        sys-libs/zlib
+        alsa? ( media-libs/alsa-lib )
+        cups? ( net-print/cups )
+        selinux? ( sec-policy/selinux-java )
+        !headless-awt? (
+          x11-libs/libX11
+          x11-libs/libXext
+          x11-libs/libXi
+          x11-libs/libXrender
+          x11-libs/libXtst
+        )
+      s: '${WORKDIR}/jdk-{{ .Values.pv | replace "_p" "+" }}'
+      body: |
+        src_install() {
+          local dest="/opt/${P}"
+          local ddest="${ED}/${dest#/}"
+
+          if use headless-awt ; then
+            rm -v lib/lib*{[jx]awt,splashscreen}* || die
+          fi
+
+          if ! use source ; then
+            rm -v lib/src.zip || die
+          fi
+
+          if use cacerts ; then
+            rm -v lib/security/cacerts || die
+            dosym ../../../../etc/ssl/certs/java/cacerts "${dest}"/lib/security/cacerts
+          fi
+
+          dodir "${dest}"
+          cp -pPR * "${ddest}" || die
+
+          if [ "${P}" != "${PN}-${SLOT}" ]; then
+            dosym "${P}" "/opt/${PN}-${SLOT}"
+          fi
+
+          dodir /etc/java-config-2
+
+          java-vm_install-env "${FILESDIR}"/${PN}.env.sh
+          java-vm_set-pax-markings "${ddest}"
+          java-vm_revdep-mask
+          java-vm_sandbox-predict /dev/random /proc/self/coredump_filter
+        }
+        pkg_postinst() {
+          java-vm-2_pkg_postinst
+        }
+
+  packages:
+    # Java 25 LTS
+    - oracle-jdk-bin:
+        selector:
+          - '>=25'
+          - '<26'
+        vars:
+          slot: "25"
+
+    # Java 27
+    - oracle-jdk-bin:
+        selector:
+          - '>=27'
+          - '<28'
+        vars:
+          slot: "27"

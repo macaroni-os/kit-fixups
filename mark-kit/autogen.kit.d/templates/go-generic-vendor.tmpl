@@ -28,7 +28,15 @@ RDEPEND="{{ regexReplaceAll "\\n" .Values.rdepend "\n\t" }}
 {{- end }}
 {{- if .Values.enable_compression | default false }}
 BDEPEND="compress? ( app-arch/upx-bin )"
+{{- if .Values.iuse | default false }}
+IUSE="{{ .Values.iuse }} +compress"
+{{- else }}
 IUSE="+compress"
+{{- end }}
+{{- else }}
+{{- if .Values.iuse | default false }}
+IUSE="{{ .Values.iuse }}"
+{{- end }}
 {{- end }}
 
 post_src_unpack() {

@@ -61,7 +61,23 @@ target:
     - pkg: app-emulation/netavark
     - pkg: app-emulation/passt
     - pkg: app-emulation/podman
+    # QEMU 11.0.0 legacy tree track (issue #667)
     - pkg: app-emulation/qemu
+      conditions:
+        - '>=app-emulation/qemu-11.0.0'
+        - '<app-emulation/qemu-11.0.1'
+      max_versions: 1
+    # QEMU 11.0.2 legacy tree track
+    - pkg: app-emulation/qemu
+      conditions:
+        - '>=app-emulation/qemu-11.0.2'
+        - '<app-emulation/qemu-11.0.3'
+      max_versions: 1
+    # QEMU 11.2.0+ tip track
+    - pkg: app-emulation/qemu
+      conditions:
+        - '>=app-emulation/qemu-11.2.0'
+      max_versions: 1
     - pkg: app-emulation/runc
     - pkg: app-emulation/lxc
     - pkg: app-emulation/lxd

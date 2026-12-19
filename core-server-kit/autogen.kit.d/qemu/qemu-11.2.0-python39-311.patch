@@ -1,0 +1,28 @@
+--- a/configure
++++ b/configure
+@@ -488,9 +488,9 @@
+ fi
+ 
+ check_py_version() {
+-    # We require python >= 3.12.
++    # We require python >= 3.9.
+     # NB: a True python conditional creates a non-zero return code (Failure)
+-    "$1" -c 'import sys; sys.exit(sys.version_info < (3,12))'
++    "$1" -c 'import sys; sys.exit(sys.version_info < (3,9))'
+ }
+ 
+ first_python=
+--- a/python/scripts/mkvenv.py
++++ b/python/scripts/mkvenv.py
+@@ -75,7 +75,10 @@
+ import subprocess
+ import sys
+ import sysconfig
+-import tomllib
++try:
++    import tomllib
++except ImportError:
++    import tomli as tomllib
+ from types import SimpleNamespace
+ from typing import (
+     Any,

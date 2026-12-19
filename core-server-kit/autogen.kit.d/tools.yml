@@ -156,10 +156,13 @@ emulation_modules:
           patches:
             - qemu-10.1.2-fix_passt.patch
             - qemu-9.0.0-disable-keymap.patch
-            - qemu-9.2.0-capstone-include-path.patch
             - qemu-8.1.0-skip-tests.patch
             - qemu-8.1.0-find-sphinx.patch
             - qemu-7.2.16-optionrom-pass-Wl-no-error-rwx-segments.patch
+            # Upstream 11.2.0 configure requires Python >=3.12 and mkvenv imports
+            # tomllib; patch check_py_version to >=3.9 and add tomli fallback so
+            # the tree's Python 3.9/3.11 can build qemu 11.2.0.
+            - qemu-11.2.0-python39-311.patch
           iuse: |
             accessibility +aio alsa bpf bzip2 capstone +curl debug doc
             +fdt fuse glusterfs +gnutls gtk infiniband iscsi io-uring
@@ -724,6 +727,8 @@ emulation_modules:
             dev-libs/libpcre2[static-libs]
             ${PYTHON_DEPS}
             dev-python/distlib[${PYTHON_USEDEP}]
+            dev-python/qemu-qmp[${PYTHON_USEDEP}]
+            dev-python/qemu-python[${PYTHON_USEDEP}]
             dev-lang/perl
             dev-util/meson
             dev-util/ninja
@@ -740,6 +745,8 @@ emulation_modules:
               # Permits compilation when pip installed and
               # pycotap is not available
               sed -e '/^pycotap =/d' pythondeps.toml -i
+              # Use packaged qemu.qmp and qemu Python modules instead of pip install
+              sed -i 's|"qemu" = { path = "python/" }|"qemu" = { accepted = ">=0.6.1.0a1" }|' pythondeps.toml || die
               # Use correct toolchain to fix cross-compiling
               tc-export AR AS LD NM OBJCOPY PKG_CONFIG RANLIB STRINGS
               export WINDRES=${CHOST}-windres
@@ -849,7 +856,6 @@ emulation_modules:
                 $(conf_tools doc docs)
                 $(conf_notuser fdt)
                 $(conf_notuser fuse)
-                $(conf_notuser glusterfs)
                 $(conf_notuser gnutls)
                 $(conf_notuser gnutls nettle)
                 $(conf_notuser gtk)
@@ -938,10 +944,17 @@ emulation_modules:
               tools)
                 conf_opts+=(
                   --disable-linux-user
-                  --disable-system
+                  --enable-system
                   --enable-tools
                   --enable-cap-ng
                 )
+                # qemu-vnc builds libui and needs generated ui trace/keymaps;
+                # tools build enables system mode with the softmmu targets so
+                # those generated files exist. If no softmmu target is enabled,
+                # qemu-vnc cannot build in tools-only mode.
+                if [[ -z ${softmmu_targets} ]] ; then
+                  conf_opts+=( --disable-qemu-vnc )
+                fi
                 local static_flag="none"
                 ;;
               esac
@@ -1027,6 +1040,7 @@ emulation_modules:
 
               [[ -n ${softmmu_targets} ]] && qemu_src_configure "softmmu"
               [[ -n ${user_targets}    ]] && qemu_src_configure "user"
+              tools_targets="${softmmu_targets}"
               qemu_src_configure "tools"
             }
             src_compile() {
@@ -1042,10 +1056,9 @@ emulation_modules:
               default
             }
             qemu_python_install() {
-              python_domodule "${S}/python/qemu"
+              # qemu.qmp and qemu.machine/utils are provided by dev-python/qemu-qmp
+              # and dev-python/qemu-python; install only the script not packaged there.
               python_doscript "${S}/scripts/kvm/vmxcap"
-              python_doscript "${S}/scripts/qmp/qmp-shell"
-              python_doscript "${S}/scripts/qmp/qemu-ga-client"
             }
             src_install() {
               if [[ -n ${user_targets} ]]; then
@@ -1072,6 +1085,10 @@ emulation_modules:
               fi
               cd "${S}/tools-build" || die
               emake DESTDIR="${ED}" install
+              # Upstream qemu-vnc executable lacks install: true; install it explicitly.
+              if [[ -e "${S}/tools-build/tools/qemu-vnc/qemu-vnc" ]]; then
+                dobin "${S}/tools-build/tools/qemu-vnc/qemu-vnc"
+              fi
               # Disable mprotect on the qemu binaries as they use JITs to be fast #459348
               pushd "${ED}"/usr/bin >/dev/null || die
               pax-mark mr "${softmmu_bins[@]}" "${user_bins[@]}" # bug 575594

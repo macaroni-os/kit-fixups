@@ -1,0 +1,13 @@
+[Unit]
+Description=Virtual Distributed Ethernet switch
+After=network.target
+
+[Service]
+Type=forking
+EnvironmentFile=-/etc/conf.d/vde
+ExecStartPre=/bin/sh -c 'if [ "$VDE_MODPROBE_TUN" = "yes" ]; then modprobe tun || true; fi'
+ExecStart=/usr/bin/vde_switch --pidfile=/run/vde.pid --tap=$VDE_TAP --group=$VDE_GROUP --mode=660 --dirmode=770 --sock=$VDE_SOCKET --daemon $VDE_OPTS
+PIDFile=/run/vde.pid
+
+[Install]
+WantedBy=multi-user.target

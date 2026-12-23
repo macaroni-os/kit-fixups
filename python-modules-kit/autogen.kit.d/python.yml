@@ -707,6 +707,25 @@ setuptools_modules:
         vars:
           license: MIT
 
+    - qemu-qmp:
+        pypi_name: qemu_qmp
+        pydeps_ignore:
+          - 'extra'
+        pydeps:
+          py:all:build:
+            - setuptools_scm
+        vars:
+          license: GPL-2 LGPL-2+
+          body: |
+            src_install() {
+              distutils-r1_src_install
+              local distinfo
+              distinfo=$(find "${ED}" -type d -name 'qemu_qmp-*.dist-info' -print -quit)
+              if [[ -n ${distinfo} ]] ; then
+                mv "${distinfo}" "${distinfo%/*}/qemu.qmp-${distinfo##*/qemu_qmp-}" || die
+              fi
+            }
+
 mesonpy_modules:
   generator: builtin-pypi
   template:
@@ -1087,6 +1106,38 @@ standalone_github:
             - distutils-r1
         github:
           user: selfcustody
+
+    # Upstream python/VERSION stays 0.6.1.0a1 across qemu 11.0.0/11.0.2/11.2.0;
+    # pin tag v11.0.2, the latest tree version whose python setup.cfg still
+    # supports python >=3.9 (qemu 11.2.0 python requires >=3.12).
+    - qemu-python:
+        template: "../../templates/simple.tmpl"
+        github:
+          user: qemu
+          repo: qemu
+          query: tags
+          match: '^v11\.0\.2$'
+        transform:
+          - kind: regex
+            match: '^.*$'
+            replace: '0.6.1.0_alpha1'
+        vars:
+          python_compat: python3+
+          inherit:
+            - distutils-r1
+          extra_envs:
+            - 'DISTUTILS_USE_PEP517="setuptools"'
+          desc: QEMU Python Build, Debug and SDK tooling.
+          homepage: https://www.qemu.org/
+          license: GPL-2
+          rdepend: |
+            dev-python/qemu-qmp[${PYTHON_USEDEP}]
+          depend: '${RDEPEND}'
+          s: '${WORKDIR}/{{ .Values.p }}/python'
+          body: |
+            post_src_unpack() {
+              mv qemu-qemu-* "${WORKDIR}/{{ .Values.p }}" || die
+            }
 
 
 cryptography:

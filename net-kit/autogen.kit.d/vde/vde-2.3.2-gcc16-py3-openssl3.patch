@@ -1,0 +1,139 @@
+--- a/src/lib/libvdehist.c
++++ b/src/lib/libvdehist.c
+@@ -35,11 +35,12 @@
+ 
+ static char **commandlist;
+ 
+-typedef ssize_t (* ssize_fun)();
+-ssize_fun vdehist_vderead=read;
+-ssize_fun vdehist_vdewrite=write;
+-ssize_fun vdehist_termread=read;
+-ssize_fun vdehist_termwrite=write;
++typedef ssize_t (* ssize_read_fun)(int, void *, size_t);
++typedef ssize_t (* ssize_write_fun)(int, const void *, size_t);
++static ssize_read_fun vdehist_vderead=read;
++static ssize_write_fun vdehist_vdewrite=write;
++static ssize_read_fun vdehist_termread=read;
++static ssize_write_fun vdehist_termwrite=write;
+ 
+ #define HIST_COMMAND 0x0
+ #define HIST_NOCMD 0x1
+--- a/src/lib/python/vdeplug_python.c
++++ b/src/lib/python/vdeplug_python.c
+@@ -97,8 +97,15 @@
+     {NULL,      NULL}        /* Sentinel */
+ };
+ 
+-void initvdeplug_python(void)
++static struct PyModuleDef vdeplug_python_module = {
++	PyModuleDef_HEAD_INIT,
++	"vdeplug_python",
++	NULL,
++	-1,
++	vdeplug_methods
++};
++
++PyMODINIT_FUNC PyInit_vdeplug_python(void)
+ {
+-	(void) Py_InitModule("vdeplug_python", vdeplug_methods);
+-//	PyErr_SetString(PyExc_RuntimeError,"vdeplug error");
++	return PyModule_Create(&vdeplug_python_module);
+ }
+--- a/src/vde_cryptcab/cryptcab.c
++++ b/src/vde_cryptcab/cryptcab.c
+@@ -22,8 +22,7 @@
+ 	exit(1);
+ }
+ 	
+-static EVP_CIPHER_CTX ctx;
+-static int ctx_initialized = 0;
++static EVP_CIPHER_CTX *ctx;
+ static int encryption_disabled = 0;
+ static int nfd;
+ static unsigned long long mycounter=1;
+@@ -102,20 +101,19 @@
+ 		return len;
+ 	}
+ 
+-	if (!ctx_initialized) {
+-		EVP_CIPHER_CTX_init (&ctx);
+-		ctx_initialized = 1;
+-	}
+-	
+-	EVP_EncryptInit (&ctx, EVP_bf_cbc (), p->key, p->iv);
+-	if (EVP_EncryptUpdate (&ctx, dst, &olen, src, len) != 1)
++	ctx = EVP_CIPHER_CTX_new ();
++	if (ctx == NULL)
++		return -1;
++
++	EVP_EncryptInit_ex (ctx, EVP_bf_cbc (), NULL, p->key, p->iv);
++	if (EVP_EncryptUpdate (ctx, dst, &olen, src, len) != 1)
+ 	{
+ 		fprintf (stderr,"error in encrypt update\n");
+ 		olen = -1;
+ 		goto cleanup;
+ 	}
+ 
+-	if (EVP_EncryptFinal (&ctx, dst + olen, &tlen) != 1)
++	if (EVP_EncryptFinal_ex (ctx, dst + olen, &tlen) != 1)
+ 	{
+ 		fprintf (stderr,"error in encrypt final\n");
+ 		olen = -1;
+@@ -124,7 +122,8 @@
+ 	olen += tlen;
+ 
+ cleanup:
+-	EVP_CIPHER_CTX_cleanup(&ctx);	
++	EVP_CIPHER_CTX_free (ctx);
++	ctx = NULL;
+ 	return olen;
+ }
+ 
+@@ -137,20 +136,19 @@
+ 		return len;
+ 	}
+ 	
+-	if (!ctx_initialized) {
+-		EVP_CIPHER_CTX_init (&ctx);
+-		ctx_initialized = 1;
+-	}
++	ctx = EVP_CIPHER_CTX_new ();
++	if (ctx == NULL)
++		return -1;
+ 
+-	EVP_DecryptInit (&ctx, EVP_bf_cbc (), p->key, p->iv);
+-	if (EVP_DecryptUpdate (&ctx, dst, &olen, src, len) != 1)
++	EVP_DecryptInit_ex (ctx, EVP_bf_cbc (), NULL, p->key, p->iv);
++	if (EVP_DecryptUpdate (ctx, dst, &olen, src, len) != 1)
+ 	{
+ 		fprintf (stderr,"error in decrypt update\n");
+ 		olen = -1;
+ 		goto cleanup;
+ 	}
+ 
+-	if (EVP_DecryptFinal (&ctx, dst + olen, &tlen) != 1)
++	if (EVP_DecryptFinal_ex (ctx, dst + olen, &tlen) != 1)
+ 	{
+ 		fprintf (stderr,"error in decrypt final\n");
+ 		olen = -1;
+@@ -159,7 +157,8 @@
+ 	olen += tlen;
+ 
+ cleanup:
+-	EVP_CIPHER_CTX_cleanup(&ctx);	
++	EVP_CIPHER_CTX_free (ctx);
++	ctx = NULL;
+ 	return olen;
+ }
+ 
+--- a/src/wirefilter.c
++++ b/src/wirefilter.c
+@@ -133,7 +133,7 @@
+ 	free(old);
+ }
+ 
+-static void markov_compute(i)
++static void markov_compute(int i)
+ {
+ 	int j;
+ 	ADJMAP(i,i)=100.0;

@@ -1,0 +1,92 @@
+--- a/src/include/nic.h
++++ b/src/include/nic.h
+@@ -217,7 +217,8 @@
+ 	}								  \
+ 	static inline void						  \
+ 	_name ## _disable ( struct nic *nic, void *hwdev ) {		  \
+-		void ( * _unsafe_disable ) () = _disable;		  \
++		void ( * _unsafe_disable ) ( struct nic *, void * ) =		  \
++			( void ( * ) ( struct nic *, void * ) ) _disable;	  \
+ 		_unsafe_disable ( nic, hwdev );				  \
+ 	}								  \
+ 	static inline int						  \
+--- a/src/drivers/net/igbvf/igbvf_osdep.h
++++ b/src/drivers/net/igbvf/igbvf_osdep.h
+@@ -35,8 +35,9 @@
+ #ifndef _IGBVF_OSDEP_H_
+ #define _IGBVF_OSDEP_H_
+ 
++#include <stdbool.h>
++
+ #define u8         unsigned char
+-#define bool       boolean_t
+ #define dma_addr_t unsigned long
+ #define __le16     uint16_t
+ #define __le32     uint32_t
+@@ -51,10 +52,6 @@
+ #define ETH_FCS_LEN 4
+ 
+ typedef int spinlock_t;
+-typedef enum {
+-    false = 0,
+-    true = 1
+-} boolean_t;
+ 
+ #define usec_delay(x) udelay(x)
+ #define msec_delay(x) mdelay(x)
+--- a/src/drivers/infiniband/mlx_utils/src/public/mlx_pci_gw.c
++++ b/src/drivers/infiniband/mlx_utils/src/public/mlx_pci_gw.c
+@@ -32,7 +32,7 @@
+ mlx_pci_gw_check_capability_id(
+ 							IN mlx_utils *utils,
+ 							IN mlx_uint8 cap_pointer,
+-							OUT mlx_boolean *bool
++							OUT mlx_boolean *result
+ 							)
+ {
+ 	mlx_status 		status = MLX_SUCCESS;
+@@ -41,7 +41,7 @@
+ 	status = mlx_pci_read(utils, MlxPciWidthUint8, offset,
+ 				1, &id);
+ 	MLX_CHECK_STATUS(utils, status, read_err,"failed to read capability id");
+-	*bool = ( id == PCI_GW_CAPABILITY_ID );
++	*result = ( id == PCI_GW_CAPABILITY_ID );
+ read_err:
+ 	return status;
+ }
+--- a/src/interface/efi/efi_hii.c
++++ b/src/interface/efi/efi_hii.c
+@@ -147,13 +147,13 @@
+  */
+ void efi_ifr_false_op ( struct efi_ifr_builder *ifr ) {
+ 	size_t dispaddr = ifr->ops_len;
+-	EFI_IFR_FALSE *false;
++	EFI_IFR_FALSE *op;
+ 
+ 	/* Add opcode */
+-	false = efi_ifr_op ( ifr, EFI_IFR_FALSE_OP, sizeof ( *false ) );
++	op = efi_ifr_op ( ifr, EFI_IFR_FALSE_OP, sizeof ( *op ) );
+ 
+ 	DBGC ( ifr, "IFR %p false\n", ifr );
+-	DBGC2_HDA ( ifr, dispaddr, false, sizeof ( *false ) );
++	DBGC2_HDA ( ifr, dispaddr, op, sizeof ( *op ) );
+ }
+ 
+ /**
+@@ -462,13 +462,13 @@
+  */
+ void efi_ifr_true_op ( struct efi_ifr_builder *ifr ) {
+ 	size_t dispaddr = ifr->ops_len;
+-	EFI_IFR_TRUE *true;
++	EFI_IFR_TRUE *op;
+ 
+ 	/* Add opcode */
+-	true = efi_ifr_op ( ifr, EFI_IFR_TRUE_OP, sizeof ( *true ) );
++	op = efi_ifr_op ( ifr, EFI_IFR_TRUE_OP, sizeof ( *op ) );
+ 
+ 	DBGC ( ifr, "IFR %p true\n", ifr );
+-	DBGC2_HDA ( ifr, dispaddr, true, sizeof ( *true ) );
++	DBGC2_HDA ( ifr, dispaddr, op, sizeof ( *op ) );
+ }
+ 
+ /**

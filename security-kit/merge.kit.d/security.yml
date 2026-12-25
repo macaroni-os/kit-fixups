@@ -44,6 +44,13 @@ target:
     - pkg: app-crypt/gcr:0
       conditions:
         - '<app-crypt/gcr-4.0'
+
+    # Cap mirrors the autogen selector: >=2.5.0 needs libgcrypt >=1.12 and
+    # libassuan API 3, neither servable in the tree yet (kit-fixups#650).
+    - pkg: app-crypt/gnupg
+      conditions:
+        - '<app-crypt/gnupg-2.5.0'
+
     - pkg: app-crypt/gpgme
     - pkg: app-crypt/gpgmepp
     - pkg: app-crypt/gnupg
@@ -68,18 +75,28 @@ target:
     - pkg: app-misc/pax-utils
 
     - pkg: dev-libs/cyrus-sasl:2
+
     - pkg: dev-libs/libassuan
-    - pkg: dev-libs/libgcrypt
+      conditions:
+        - '<dev-libs/libassuan-3.0.0'
+
     - pkg: dev-libs/libgpg-error
-    - pkg: dev-libs/libksba
-    - pkg: dev-libs/libtasn1
-    - pkg: dev-libs/libunistring
-    - pkg: dev-libs/libpwquality
-    - pkg: dev-libs/libmcrypt
-    - pkg: dev-libs/xmlsec
     - pkg: dev-libs/nettle
+    - pkg: dev-libs/libgcrypt
+
+    - pkg: dev-libs/libtasn1
+
+    - pkg: dev-libs/libmcrypt
+
     - pkg: dev-libs/npth
-    - pkg: dev-libs/crypto++
+
+    - pkg: dev-libs/xmlsec
+      conditions:
+        - '<dev-libs/xmlsec-1.3.0'
+
+    - pkg: dev-libs/xmlsec
+      conditions:
+        - '>=dev-libs/xmlsec-1.3.0'
 
     - pkg: dev-libs/openssl
     - pkg: dev-libs/pkcs11-helper
@@ -93,19 +110,25 @@ target:
     - pkg: net-proxy/privoxy
     - pkg: net-proxy/torsocks
 
-    - pkg: sys-apps/keyutils
     - pkg: sys-apps/bolt
+    - pkg: sys-apps/bubblewrap
+    - pkg: sys-apps/keyutils
+
+    - pkg: sys-boot/mokutil
 
     - pkg: sys-auth/elogind
     - pkg: sys-auth/elogind-libsystemd
+    - pkg: sys-auth/google-authenticator
 
     - pkg: sys-auth/pambase
     # 0.120 is masked atm.
     - pkg: sys-auth/polkit
     - pkg: sys-auth/rtkit
-    - pkg: sys-auth/google-authenticator
-
-    - pkg: sys-boot/mokutil
+    - pkg: sys-auth/pam_krb5
+    - pkg: sys-auth/pam_mktemp
+    - pkg: sys-auth/pam_passwdqc
+    - pkg: sys-auth/pam_pwquality
+    - pkg: sys-auth/pam_radius
 
     - pkg: sys-libs/pam
     - pkg: sys-libs/cracklib
@@ -119,5 +142,37 @@ target:
     - pkg: virtual/pam
     - pkg: virtual/ssh
 
-    # Autogen packages
-    - pkg: sys-apps/bubblewrap
+    - pkg: net-proxy/privoxy
+
+    - pkg: sys-process/audit
+
+    - pkg: net-libs/mbedtls
+      conditions:
+        - '<net-libs/mbedtls-4.0.0'
+
+    - pkg: net-proxy/torsocks
+
+    - pkg: app-crypt/libsecret
+    - pkg: app-crypt/sbsigntools
+    - pkg: app-admin/sshguard
+    - pkg: dev-libs/libksba
+    - pkg: net-libs/liboauth
+
+    - pkg: app-admin/pwgen
+    - pkg: app-crypt/tpm2-totp
+
+    - pkg: net-libs/gnutls
+    - pkg: app-crypt/libb2
+
+    - pkg: dev-libs/libunistring
+
+    - pkg: app-crypt/argon2
+    - pkg: app-crypt/paperkey
+    - pkg: app-crypt/trousers
+
+    - pkg: sys-libs/cracklib
+    - pkg: sys-libs/cracklib-python
+
+    - pkg: dev-libs/crypto++
+    - pkg: dev-libs/libpwquality
+    - pkg: dev-libs/pkcs11-helper

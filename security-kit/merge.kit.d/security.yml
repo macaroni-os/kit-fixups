@@ -32,12 +32,9 @@ target:
 
   atoms:
     - pkg: app-admin/makepasswd
-    - pkg: app-admin/pwgen
-    - pkg: app-admin/sshguard
 
     - pkg: app-antivirus/lkrg
 
-    - pkg: app-crypt/argon2
     - pkg: app-crypt/gcr:4
       conditions:
         - '>=app-crypt/gcr-4.0:4'
@@ -53,24 +50,18 @@ target:
 
     - pkg: app-crypt/gpgme
     - pkg: app-crypt/gpgmepp
-    - pkg: app-crypt/gnupg
-    - pkg: app-crypt/libb2
-    - pkg: app-crypt/libmd
-    - pkg: app-crypt/libsecret
-    - pkg: app-crypt/paperkey
-    - pkg: app-crypt/p11-kit
-    - pkg: app-crypt/pinentry
-    - pkg: app-crypt/rhash
     - pkg: app-crypt/mhash
-    - pkg: app-crypt/mit-krb5
     - pkg: app-crypt/qgpgme
-    - pkg: app-crypt/trousers
+    - pkg: app-crypt/xca
+    - pkg: app-crypt/libmd
+    - pkg: app-crypt/pinentry
+    - pkg: app-crypt/mit-krb5
+    - pkg: app-crypt/rhash
+    - pkg: app-crypt/p11-kit
     - pkg: app-crypt/tpm2-abrmd
     - pkg: app-crypt/tpm2-tools
-    - pkg: app-crypt/tpm2-totp
     - pkg: app-crypt/tpm2-tss
     - pkg: app-crypt/tpm2-tss-engine
-    - pkg: app-crypt/sbsigntools
 
     - pkg: app-misc/pax-utils
 
@@ -99,16 +90,18 @@ target:
         - '>=dev-libs/xmlsec-1.3.0'
 
     - pkg: dev-libs/openssl
-    - pkg: dev-libs/pkcs11-helper
+      conditions:
+        - '<dev-libs/openssl-3.1'
+        - '>=dev-libs/openssl-3.0.0'
+
+    - pkg: dev-libs/openssl
+      conditions:
+        - '<dev-libs/openssl-1.2'
+        - '>=dev-libs/openssl-1.1.0'
 
     - pkg: net-libs/libgsasl
-    - pkg: net-libs/liboauth
-    - pkg: net-libs/mbedtls
-    - pkg: net-libs/gnutls
 
     - pkg: net-misc/openssh
-    - pkg: net-proxy/privoxy
-    - pkg: net-proxy/torsocks
 
     - pkg: sys-apps/bolt
     - pkg: sys-apps/bubblewrap
@@ -119,9 +112,6 @@ target:
     - pkg: sys-auth/elogind
     - pkg: sys-auth/elogind-libsystemd
     - pkg: sys-auth/google-authenticator
-
-    - pkg: sys-auth/pambase
-    # 0.120 is masked atm.
     - pkg: sys-auth/polkit
     - pkg: sys-auth/rtkit
     - pkg: sys-auth/pam_krb5
@@ -130,12 +120,9 @@ target:
     - pkg: sys-auth/pam_pwquality
     - pkg: sys-auth/pam_radius
 
-    - pkg: sys-libs/pam
-    - pkg: sys-libs/cracklib
-    - pkg: sys-libs/libapparmor
     - pkg: sys-libs/libxcrypt
-
-    - pkg: sys-process/audit
+    - pkg: sys-libs/libapparmor
+    - pkg: sys-libs/pam
 
     - pkg: virtual/gsasl
     - pkg: virtual/krb5

@@ -168,7 +168,7 @@ gnutls:
     category: net-libs
     template: ../../templates/simple.tmpl
     dir:
-      url: https://www.gnupg.org/ftp/gcrypt/gnutls/v3.7/
+      url: https://www.gnupg.org/ftp/gcrypt/gnutls/v{{ .Values.gnutls_release }}/
       matcher: '^{{ .Values.pn }}-[0-9]+(\.[0-9]+)+\.tar\.xz$'
     transform:
       - kind: string
@@ -179,6 +179,7 @@ gnutls:
         replace: ''
 
     vars:
+      gnutls_release: '3.8'
       desc: A secure communications library implementing the SSL, TLS and DTLS protocols
       homepage: https://www.gnutls.org/
       license: 'GPL-3 LGPL-2.1+'
@@ -238,7 +239,6 @@ gnutls:
             --disable-rpath
             --with-default-trust-store-file=/etc/ssl/certs/ca-certificates.crt
             --with-unbound-root-key-file=/etc/dnssec/root-anchors.txt
-            --without-included-libtasn1
             $(use_enable tools)
             $(use_enable cxx)
             $(use_enable dane libdane)

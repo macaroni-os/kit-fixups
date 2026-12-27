@@ -2,19 +2,7 @@ sources:
 # We need this to inherit the eclass used for kit cache JSON generation
 - name: "core-kit"
   url: "https://github.com/macaroni-os/core-kit"
-  branch: "mark-testing"
-
-- name: "core-hw-kit"
-  url: "https://github.com/macaroni-os/core-hw-kit"
-  branch: "mark-testing"
-
-- name: "security-kit"
-  url: "https://github.com/macaroni-os/security-kit"
-  branch: "mark-testing"
-
-- name: "geaaru-kit"
-  url: "https://github.com/geaaru/geaaru_overlay"
-  branch: "funtoo"
+  branch: "mark-unstable"
 
 target:
   name: kernel-kit
@@ -39,8 +27,9 @@ target:
         - '<sys-kernel/linux-headers-6.13'
 
     - pkg: sys-kernel/dummy-sources
+
+    # Vanilla kernels
     - pkg: sys-kernel/vanilla-headers
-    - pkg: sys-kernel/vanilla-sources
 
     - pkg: sys-kernel/linux-firmware
 
@@ -51,6 +40,7 @@ target:
     - pkg: sys-apps/kmod
     - pkg: sys-apps/gptfdisk
 
+    - pkg: virtual/dracut-mark
     - pkg: virtual/os-headers
     #- pkg: virtual/linux-headers
     - pkg: virtual/linux-sources

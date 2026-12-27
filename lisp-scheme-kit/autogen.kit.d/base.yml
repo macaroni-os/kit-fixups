@@ -1,0 +1,113 @@
+clozurecl:
+  generator: builtin-github
+  template:
+    engine: helm
+
+  defaults:
+    files_dir: "{{ .Values.pn }}"
+    template: ../../templates/simple.tmpl
+    category: dev-lisp
+    github:
+      user: Clozure
+      repo: ccl
+      query: releases
+      # Release titles are "Clozure CL <version>" (e.g. Clozure CL 1.14);
+      # keep only the clean semver titles and drop the snapshot / Mac App
+      # Store / prerelease entries structurally.
+      match: '^Clozure CL [0-9]+\.[0-9]+'
+    transform:
+      - kind: string
+        match: 'Clozure CL '
+        replace: ''
+
+  packages:
+    - clozurecl:
+        # Upstream ships a full source distribution per architecture plus
+        # stripped binary-only archive siblings with the same names. Anchor on
+        # the ccl-<pv>- prefix to pick the complete tree (it unpacks to ccl/).
+        # v1.14 linuxx86 archive carries both lx86cl (x86) and lx86cl64
+        # (amd64), so the same distfile is listed for both architecture flags.
+        assets:
+          - name: 'ccl-{{ .Values.pv }}-linuxx86.tar.gz'
+            matcher: '^ccl-{{ .Values.version }}-linuxx86\.tar\.gz$'
+            use: x86
+          - name: 'ccl-{{ .Values.pv }}-linuxx86.tar.gz'
+            matcher: '^ccl-{{ .Values.version }}-linuxx86\.tar\.gz$'
+            use: amd64
+          - name: 'ccl-{{ .Values.pv }}-linuxarm.tar.gz'
+            matcher: '^ccl-{{ .Values.version }}-linuxarm\.tar\.gz$'
+            use: arm
+          - name: 'ccl-{{ .Values.pv }}-linuxarm64.tar.gz'
+            matcher: '^ccl-{{ .Values.version }}-linuxarm64\.tar\.gz$'
+            use: arm64
+        vars:
+          desc: Common Lisp implementation, derived from Digitool's MCL product
+          homepage: https://ccl.clozure.com
+          license: Apache-2.0
+          iuse: amd64 arm arm64 doc x86
+          required_use: '|| ( amd64 arm arm64 x86 )'
+          inherit:
+            - toolchain-funcs
+          rdepend: dev-lisp/asdf:=
+          depend: '${RDEPEND}'
+          s: '${WORKDIR}/ccl'
+          body: |
+            src_prepare() {
+              default
+              cp /usr/share/common-lisp/source/asdf/build/asdf.lisp tools/ || die
+            }
+
+            src_configure() {
+              if use amd64 ; then
+                CCL_RUNTIME=lx86cl64
+                CCL_HEADERS=x86-headers64
+                CCL_KERNEL=linuxx8664
+              elif use x86 ; then
+                CCL_RUNTIME=lx86cl
+                CCL_HEADERS=x86-headers
+                CCL_KERNEL=linuxx8632
+              elif use arm64 ; then
+                CCL_RUNTIME=arm64cl
+                CCL_HEADERS=arm64-headers
+                CCL_KERNEL=linuxarm64
+              elif use arm ; then
+                CCL_RUNTIME=armcl
+                CCL_HEADERS=arm-headers
+                CCL_KERNEL=linuxarm
+              fi
+            }
+
+            src_compile() {
+              emake -C lisp-kernel/${CCL_KERNEL} clean
+              emake -C lisp-kernel/${CCL_KERNEL} all CC="$(tc-getCC)"
+
+              unset CCL_DEFAULT_DIRECTORY
+              ./${CCL_RUNTIME} -n -b -Q -e '(ccl:rebuild-ccl :full t)' -e '(ccl:quit)' || die "Compilation failed"
+
+              # remove non-owner write permissions on the full-image
+              chmod go-w ${CCL_RUNTIME}{,.image} || die
+            }
+
+            src_install() {
+              local target_dir="/usr/$(get_libdir)/${PN}"
+              local envd="${T}/50ccl"
+
+              mkdir -p "${D}/${target_dir#/}"
+
+              find . -type f -name '*fsl' -delete || die
+              rm -f lisp-kernel/${CCL_KERNEL}/*.o || die
+              cp -a compiler level-0 level-1 lib library lisp-kernel scripts \
+                tools xdump ${CCL_HEADERS} ${CCL_RUNTIME} ${CCL_RUNTIME}.image \
+                "${D}/${target_dir#/}" || die
+
+              echo "CCL_DEFAULT_DIRECTORY=${target_dir}" > "${envd}"
+              doenvd "${envd}"
+
+              dosym "${target_dir}/${CCL_RUNTIME}" /usr/bin/ccl
+
+              dodoc doc/release-notes.txt
+              if use doc ; then
+                dodoc -r doc/manual
+                dodoc -r examples
+              fi
+            }

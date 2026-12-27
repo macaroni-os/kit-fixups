@@ -350,7 +350,12 @@ sys_auth_pkgs:
             - udev
             - python-any-r1
             - xdg-utils
-          iuse: +acl audit cgroup-hybrid debug doc +pam +policykit
+          iuse: |
+            +acl audit cgroup-hybrid debug doc +efi +pam +policykit varlink
+            nss userdb static-libs
+          required_use: |
+            userdb? ( varlink )
+            nss? ( userdb )
           patches:
             - elogind-257.16-nodocs.patch
           bdepend: |
@@ -393,14 +398,20 @@ sys_auth_pkgs:
               EMESON_BUILDTYPE="$(usex debug debug release)"
 
               local emesonargs=(
-                -Ddocdir="${EPREFIX}/usr/share/doc/${PF}"
-                -Dhtmldir="${EPREFIX}/usr/share/doc/${PF}/html"
-                -Dudevrulesdir="${EPREFIX}$(get_udevdir)"/rules.d
+                -Ddocdir="/usr/share/doc/{{ .Values.pf }}"
+                -Dhtmldir="/usr/share/doc/{{ .Values.pf }}/html"
+                -Dudevrulesdir="$(get_udevdir)"/rules.d
                 --libexecdir="lib/elogind"
-                --localstatedir="${EPREFIX}"/var
-                -Dbashcompletiondir="${EPREFIX}/usr/share/bash-completion/completions"
+                --localstatedir=/var
+                -Dbashcompletiondir="/usr/share/bash-completion/completions"
                 -Dman=auto
                 -Dsmack=true
+                -Dpolkit=$(usex policykit enabled disabled)
+                -Dvarlink=$(usex varlink true false)
+                -Duserdb=$(usex userdb true false)
+                -Dnss-elogind=$(usex nss true false)
+                -Defi=$(usex efi true false)
+                -Dstatic-libelogind=$(usex static-libs pic false)
                 -Dcgroup-controller=openrc
                 -Ddefault-hierarchy=${cgroupmode}
                 -Ddefault-kill-user-processes=false
@@ -413,11 +424,11 @@ sys_auth_pkgs:
                 -Dtests=false
                 -Dutmp=true
                 -Dmode=release
-                -Dhalt-path="${EPREFIX}/sbin/halt"
-                -Dkexec-path="${EPREFIX}/usr/sbin/kexec"
-                -Dnologin-path="${EPREFIX}/sbin/nologin"
-                -Dpoweroff-path="${EPREFIX}/sbin/poweroff"
-                -Dreboot-path="${EPREFIX}/sbin/reboot"
+                -Dhalt-path="/sbin/halt"
+                -Dkexec-path="/usr/sbin/kexec"
+                -Dnologin-path="/sbin/nologin"
+                -Dpoweroff-path="/sbin/poweroff"
+                -Dreboot-path="/sbin/reboot"
               )
 
               meson_src_configure
@@ -425,8 +436,12 @@ sys_auth_pkgs:
             src_install() {
               meson_src_install
               keepdir /var/lib/elogind
-              newinitd "${FILESDIR}"/${PN}.init-r1 ${PN}
-              newconfd "${FILESDIR}"/${PN}.conf ${PN}
+              newinitd "${FILESDIR}"/{{ .Values.pn }}.init-r1 {{ .Values.pn }}
+              newconfd "${FILESDIR}"/{{ .Values.pn }}.conf {{ .Values.pn }}
+              if use userdb; then
+                newinitd "${FILESDIR}"/elogind-userdbd.init \
+                  elogind-userdbd
+              fi
             }
             pkg_postinst() {
               udev_reload

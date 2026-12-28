@@ -635,3 +635,99 @@ hwdata:
               )
               econf "${myeconfargs[@]}"
             }
+
+# sys-apps/hwloc (macaroni-os/mark-issues#1094)
+#
+# Upstream release titles are all the same prose ("Download hwloc releases
+# from https://www.open-mpi.org/projects/hwloc"), so query releases cannot
+# parse versions; query tags with a semver-only match filters rc/branch tags.
+# Tags carry no release metadata, so the official release asset URL is pinned
+# via template (root hwloc-<PV> matches the template default unpack; the tag
+# archive is a developer snapshot with greek=rc2/snapshot=1).
+# Official release asset omits contrib/android/assets/lstopo.png (present
+# in the tag archive), so src_install guards doicon with a file check.
+hwloc:
+  generator: builtin-github
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: sys-apps
+    github:
+      user: open-mpi
+      query: tags
+      match: '^hwloc-[0-9]+\.[0-9]+\.[0-9]+$'
+    transform:
+      - kind: string
+        match: 'hwloc-'
+        replace: ''
+
+  packages:
+    - hwloc:
+        assets:
+          - name: '{{ .Values.p }}.tar.gz'
+            url: 'https://github.com/open-mpi/hwloc/releases/download/hwloc-{{ .Values.pv }}/hwloc-{{ .Values.pv }}.tar.gz'
+        vars:
+          license: BSD
+          desc: Displays the hardware topology in convenient formats
+          homepage: "https://www.open-mpi.org/projects/hwloc/"
+          inherit:
+            - autotools
+            - bash-completion-r1
+            - desktop
+            - flag-o-matic
+            - toolchain-funcs
+          iuse: "cairo +cpuid debug +pci static-libs udev xml X"
+          docs:
+            - AUTHORS
+            - NEWS
+            - README
+            - VERSION
+          rdepend: |
+            sys-libs/ncurses:=
+            cairo? ( x11-libs/cairo[X?] )
+            pci? ( sys-apps/pciutils x11-libs/libpciaccess )
+            udev? ( virtual/libudev:= )
+            xml? ( dev-libs/libxml2 )
+          depend: '${RDEPEND}'
+          bdepend: |
+            sys-devel/autoconf
+            virtual/pkgconfig
+          body: |
+            src_prepare() {
+              default
+              eautoreconf
+            }
+            src_configure() {
+              export HWLOC_PKG_CONFIG="$(tc-getPKG_CONFIG)"
+              local myconf=(
+                --disable-opencl
+                --disable-netloc
+                --disable-plugin-ltdl
+                --enable-plugins
+                --enable-shared
+                --disable-cuda
+                --disable-gl
+                --disable-nvml
+                $(use_enable cairo)
+                $(use_enable cpuid)
+                $(use_enable debug)
+                $(use_enable udev libudev)
+                $(use_enable pci)
+                $(use_enable static-libs static)
+                $(use_enable xml libxml2)
+                $(use_with X x)
+              )
+              ECONF_SOURCE="${S}" econf "${myconf[@]}"
+            }
+            src_install() {
+              default
+              mv "${ED}"/usr/share/bash-completion/completions/hwloc{,-annotate} || die
+              bashcomp_alias hwloc-annotate \
+                hwloc-{diff,ps,compress-dir,gather-cpuid,distrib,info,bind,patch,calc,ls,gather-topology}
+              bashcomp_alias hwloc-annotate lstopo{,-no-graphics}
+              find "${ED}" -name '*.la' -delete || die
+              if [ -f "${S}"/contrib/android/assets/lstopo.png ]; then
+                doicon "${S}"/contrib/android/assets/lstopo.png
+              fi
+            }

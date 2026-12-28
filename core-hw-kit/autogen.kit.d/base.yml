@@ -731,3 +731,55 @@ hwloc:
                 doicon "${S}"/contrib/android/assets/lstopo.png
               fi
             }
+
+# sys-apps/dmidecode (macaroni-os/mark-issues#1091)
+#
+# Upstream publishes release tarballs on a prose HTML listing page; the
+# builtin-dirlisting generator parses its <a href> nodes for version discovery.
+# Assets are pinned explicitly because the generator's dir.url + "/" + name
+# asset join would 404 on that listing page.
+dmidecode:
+  generator: builtin-dirlisting
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: sys-apps
+    dir:
+      url: 'https://savannah.nongnu.org/download/dmidecode/'
+      matcher: 'dmidecode-[0-9]+\.[0-9]+\.tar\.xz$'
+    transform:
+      - kind: regex
+        match: '^dmidecode-(.*)\.tar\.xz$'
+        replace: '${1}'
+    assets:
+      - name: '{{ .Values.p }}.tar.xz'
+        url: 'https://savannah.nongnu.org/download/dmidecode/dmidecode-{{ .Values.version }}.tar.xz'
+
+  packages:
+    - dmidecode:
+        vars:
+          license: GPL-2
+          desc: DMI (Desktop Management Interface) table related utilities
+          homepage: "https://www.nongnu.org/dmidecode/"
+          inherit:
+            - flag-o-matic
+            - toolchain-funcs
+          iuse: "selinux"
+          rdepend: |
+            selinux? ( sec-policy/selinux-dmidecode )
+          body: |
+            src_prepare() {
+              default
+              sed -i \
+                -e '/^prefix/s:/usr/local:/usr:' \
+                -e '/^docdir/s:dmidecode:{{ .Values.pf }}:' \
+                -e '/^PROGRAMS !=/d' \
+                Makefile || die
+            }
+            src_compile() {
+              emake \
+                CFLAGS="${CFLAGS} ${CPPFLAGS}" \
+                LDFLAGS="${LDFLAGS}" \
+                CC="$(tc-getCC)"
+            }

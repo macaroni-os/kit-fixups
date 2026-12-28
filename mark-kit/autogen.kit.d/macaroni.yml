@@ -233,6 +233,56 @@ geaaru_tools:
             match: '-geaaru'
             replace: ''
 
+    - anise-repeater:
+        category: app-admin
+        github:
+          user: macaroni-os
+          repo: anise
+        template: "templates/anise.tmpl"
+        vars:
+          inherit:
+            - systemd
+          iuse: systemd
+          ldflags_ns: pkg/config
+          homepage: https://github.com/macaroni-os/anise
+          desc: Macaroni OS Anise Repositories Repeater Tool
+          bindir: anise-repeaters/anise-repeater/
+          src_install: |
+            keepdir /var/cache/anise-repeater/
+            dobin anise-repeaters/anise-repeater/anise-repeater
+            insinto /etc/anise/
+            newins contrib/config/repeater.yaml repeater.yaml
+
+            newconfd contrib/init/anise-repeater.confd anise-repeater
+            if use systemd ; then
+              systemd_dounit contrib/init/anise-repeater.service
+            else
+              newinitd contrib/init/anise-repeater.initd anise-repeater
+            fi
+
+        transform:
+          - kind: string
+            match: '-geaaru'
+            replace: ''
+
+    - anise-repeaters-loader:
+        category: app-admin
+        github:
+          user: macaroni-os
+          repo: anise
+        template: "templates/anise.tmpl"
+        vars:
+          ldflags_ns: pkg/config
+          homepage: https://github.com/macaroni-os/anise
+          desc: Macaroni OS Anise Repeaters Loader Tool
+          bindir: anise-repeaters/anise-repeaters-loader/
+          src_install: |
+            dobin anise-repeaters/anise-repeaters-loader/anise-repeaters-loader
+
+        transform:
+          - kind: string
+            match: '-geaaru'
+            replace: ''
 
     - entities:
         category: app-admin

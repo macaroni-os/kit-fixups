@@ -2,6 +2,10 @@
 
 EAPI=7
 
+{{- if .Values.inherit | default false }}
+inherit {{ .Values.inherit | join " " }}
+{{- end }}
+
 DESCRIPTION="{{ .Values.desc }}"
 HOMEPAGE="{{ .Values.homepage }}"
 SRC_URI="{{ .Values.src_uri }}"
@@ -10,6 +14,9 @@ LICENSE="{{ .Values.license }}"
 SLOT="{{ .Values.slot | default 0 }}"
 KEYWORDS="{{ .Values.keywords | default "*" }}"
 
+{{- if .Values.iuse | default false }}
+IUSE="{{ .Values.iuse }}"
+{{- end }}
 DEPEND="dev-lang/go"
 
 post_src_unpack() {

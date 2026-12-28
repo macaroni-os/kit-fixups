@@ -5298,6 +5298,9 @@ container_tools:
   extensions_defs:
     rust:
       opts:
+    custom:
+      opts:
+        script: scripts/containers-common-storage.sh
 
   packages:
 
@@ -5504,10 +5507,10 @@ container_tools:
           depend: '${CDEPEND}'
           rdepend: |
             ${CDEPEND}
+            app-emulation/containers-common
             app-emulation/aardvark-dns
             app-emulation/catatonit
             app-emulation/conmon
-            app-emulation/containers-shortnames
             app-emulation/crun
             app-emulation/fuse-overlayfs
             app-emulation/netavark
@@ -5574,22 +5577,7 @@ container_tools:
               insinto /etc/logrotate.d
               newins "${FILESDIR}"/podman.logrotate podman
 
-              # /etc/containers configuration shared with the helper binaries.
-              # The OCI runtime defaults to runc, the runtime shipped by the kit.
-              insinto /usr/share/containers
-              doins "${FILESDIR}"/registries.conf "${FILESDIR}"/policy.json
-              newins vendor/go.podman.io/common/pkg/config/containers.conf containers.conf
-              newins vendor/go.podman.io/storage/storage.conf storage.conf
-              newins vendor/go.podman.io/common/pkg/seccomp/seccomp.json seccomp.json
-              newins vendor/go.podman.io/common/pkg/subscriptions/mounts.conf mounts.conf
-
-              keepdir /etc/containers/certs.d
-              keepdir /etc/containers/oci/hooks.d
-              keepdir /etc/containers/networks
               keepdir /etc/containers/systemd
-              keepdir /etc/containers/registries.conf.d
-              keepdir /etc/containers/registries.d
-              keepdir /var/lib/containers/sigstore
               keepdir /usr/share/containers/systemd
 
               dodoc README.md
@@ -5600,6 +5588,185 @@ container_tools:
               elog
               elog "Rootless containers require subuid(5)/subgid(5) mappings for the user."
             }
+    - buildah:
+        github:
+          user: podman-container-tools
+        vars:
+          desc: A tool that facilitates building OCI images
+          homepage: https://github.com/podman-container-tools/buildah
+          license: Apache-2.0 BSD BSD-2 CC-BY-SA-4.0 ISC MIT MPL-2.0
+          iuse: apparmor btrfs
+          inherit:
+            - go-module
+            - toolchain-funcs
+          docs:
+            - CHANGELOG.md
+            - troubleshooting.md
+            - docs/tutorials
+          rdepend: |
+            app-crypt/gpgme:=
+            app-emulation/aardvark-dns
+            app-emulation/containers-common
+            app-emulation/crun
+            app-emulation/fuse-overlayfs
+            app-emulation/netavark
+            app-emulation/passt
+            apparmor? ( sys-libs/libapparmor:= )
+            btrfs? ( sys-fs/btrfs-progs )
+            dev-db/sqlite:3
+            dev-libs/libassuan:=
+            dev-libs/libgpg-error:=
+            sys-apps/shadow:=
+            sys-libs/libseccomp
+          depend: '${RDEPEND}'
+          bdepend: |
+            dev-go/go-md2man
+            virtual/pkgconfig
+          body: |
+            src_prepare() {
+              go-module_src_prepare
+
+              cat > hack/libsubid_tag.sh <<-EOF || die
+              #!/usr/bin/env bash
+              echo libsubid
+              EOF
+
+              cat > hack/apparmor_tag.sh <<-EOF || die
+              #!/usr/bin/env bash
+              $(usex apparmor "echo apparmor" echo)
+              EOF
+
+              cat > hack/systemd_tag.sh <<-EOF || die
+              #!/usr/bin/env bash
+              echo
+              EOF
+
+              cat > btrfs_installed_tag.sh <<-EOF || die
+              #!/usr/bin/env bash
+              $(usex btrfs echo 'echo exclude_graphdriver_btrfs')
+              EOF
+
+              cat > hack/sqlite_tag.sh <<-EOF || die
+              #!/usr/bin/env bash
+              echo libsqlite3
+              EOF
+            }
+            src_compile() {
+              export COMMIT_NO="" GIT_COMMIT=""
+              export GOMD2MAN="$(command -v go-md2man)"
+              export GOFLAGS="-v -x -mod=vendor"
+              tc-export AS LD STRIP
+              emake SELINUXOPT= binaries
+              emake -C docs
+            }
+            src_install() {
+              emake DESTDIR="${D}" PREFIX="/usr" SELINUXOPT= \
+                install.nobuild install.completions
+              einstalldocs
+            }
+
+    - skopeo:
+        github:
+          user: podman-container-tools
+        vars:
+          desc: Work with remote container images registries
+          homepage: https://github.com/podman-container-tools/skopeo
+          license: Apache-2.0 BSD BSD-2 CC-BY-SA-4.0 ISC MIT
+          iuse: btrfs
+          inherit:
+            - go-module
+          rdepend: |
+            app-crypt/gpgme:=
+            app-emulation/containers-common
+            btrfs? ( sys-fs/btrfs-progs )
+            dev-db/sqlite:3
+            dev-libs/libassuan:=
+            dev-libs/libgpg-error:=
+            sys-apps/shadow:=
+          depend: '${RDEPEND}'
+          bdepend: |
+            dev-go/go-md2man
+            virtual/pkgconfig
+          body: |
+            src_prepare() {
+              go-module_src_prepare
+            }
+            src_compile() {
+              export GOFLAGS="-v -x -mod=vendor"
+              export GOMD2MAN="$(command -v go-md2man)"
+              emake PREFIX="/usr" \
+                BTRFS_BUILD_TAG="$(usex btrfs '' 'exclude_graphdriver_btrfs')" \
+                LIBSUBID_BUILD_TAG="libsubid" \
+                SQLITE_BUILD_TAG="libsqlite3"
+            }
+            src_install() {
+              emake DESTDIR="${D}" PREFIX="/usr" \
+                BTRFS_BUILD_TAG="$(usex btrfs '' 'exclude_graphdriver_btrfs')" \
+                LIBSUBID_BUILD_TAG="libsubid" \
+                SQLITE_BUILD_TAG="libsqlite3" \
+                GOMD2MAN="$(command -v go-md2man)" \
+                install-binary install-docs install-completions
+            }
+
+    - containers-common:
+        template: ../../templates/simple.tmpl
+        files_dir: '{{ .Values.pn }}'
+        github:
+          user: podman-container-tools
+          repo: container-libs
+          num_pages: 3
+          match: '^common/v'
+        transform:
+          - kind: string
+            match: 'common/v'
+            replace: ''
+        extensions:
+          - custom
+        assets:
+          - name: 'containers-common-{{ .Values.pv }}.tar.gz'
+            url: 'https://github.com/podman-container-tools/container-libs/archive/refs/tags/common/v{{ .Values.pv }}.tar.gz'
+        vars:
+          desc: Common configuration files for OCI container tools
+          homepage: https://github.com/podman-container-tools/container-libs
+          license: Apache-2.0
+          rdepend: |
+            app-emulation/containers-shortnames
+            app-misc/ca-certificates
+          s: '${WORKDIR}'
+          body: |
+            COMMON_S="${WORKDIR}/container-libs-common-v{{ .Values.pv }}"
+            STORAGE_S="${WORKDIR}/container-libs-storage-v{{ .Values.storage_pv }}"
+
+            src_compile() {
+              :
+            }
+
+            src_install() {
+              insinto /usr/share/containers
+
+              doins "${COMMON_S}"/common/pkg/config/containers.conf
+              doins "${COMMON_S}"/common/pkg/seccomp/seccomp.json
+              doins "${COMMON_S}"/common/pkg/subscriptions/mounts.conf
+              doins "${STORAGE_S}"/storage/storage.conf
+
+              insinto /etc/containers
+
+              doins "${FILESDIR}"/registries.conf
+              doins "${FILESDIR}"/policy.json
+
+              keepdir /etc/containers/certs.d
+              keepdir /etc/containers/containers.conf.d
+              keepdir /etc/containers/networks
+              keepdir /etc/containers/oci/hooks.d
+              keepdir /etc/containers/registries.conf.d
+              keepdir /etc/containers/registries.d
+
+              keepdir /usr/share/containers/containers.conf.d
+              keepdir /usr/share/containers/oci/hooks.d
+
+              keepdir /var/lib/containers/sigstore
+            }
+
 
 passt:
   generator: builtin-dirlisting

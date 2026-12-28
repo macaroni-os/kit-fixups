@@ -603,3 +603,35 @@ ipxe:
               popd
               save_config src/config/local/general.h
             }
+
+# sys-apps/hwdata (macaroni-os/mark-issues#1102)
+#
+# Upstream releases carry no assets; tags drive version selection.
+hwdata:
+  generator: builtin-github
+
+  defaults:
+    template: ../../templates/simple-github.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: sys-apps
+    github:
+      user: vcrhonek
+      query: tags
+
+  packages:
+    - hwdata:
+        vars:
+          license: GPL-2+
+          desc: Hardware identification and configuration data
+          homepage: "https://github.com/vcrhonek/hwdata"
+          inherit:
+            - autotools
+          body: |
+            src_configure() {
+              local myeconfargs=(
+                --prefix=/usr
+                --libdir=/lib
+                --datadir=/usr/share
+              )
+              econf "${myeconfargs[@]}"
+            }

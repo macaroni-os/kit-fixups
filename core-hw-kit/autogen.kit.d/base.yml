@@ -783,3 +783,70 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+libusb:
+  generator: builtin-github
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: dev-libs
+    github:
+      user: libusb
+      query: releases
+    transform:
+      # Release title "v1.0.30: libusb 1.0.30" -> 1.0.30
+      - kind: regex
+        match: '^v?([0-9.]+): libusb.*$'
+        replace: '${1}'
+
+  packages:
+    - libusb:
+        assets:
+          - name: '{{ .Values.p }}.tar.bz2'
+            matcher: 'libusb-[0-9]+\.[0-9]+\.[0-9]+\.tar\.bz2$'
+        vars:
+          license: LGPL-2.1
+          desc: A cross-platform library to access USB devices
+          homepage: "https://libusb.info/ https://github.com/libusb/libusb"
+          slot: '1'
+          inherit:
+            - autotools
+            - usr-ldscript
+          iuse: "debug doc examples static-libs udev"
+          required_use: "static-libs? ( !udev )"
+          rdepend: |
+            udev? ( virtual/libudev:= )
+          depend: |
+            ${RDEPEND}
+            !udev? ( virtual/os-headers )
+          bdepend: |
+            doc? ( app-doc/doxygen )
+          body: |
+            src_prepare() {
+              default
+              eautoreconf
+            }
+            src_configure() {
+              local myeconfargs=(
+                $(use_enable static-libs static)
+                $(use_enable udev)
+                $(use_enable debug debug-log)
+              )
+              ECONF_SOURCE="${S}" econf "${myeconfargs[@]}"
+            }
+            src_compile() {
+              emake
+              use doc && emake -C doc
+            }
+            src_install() {
+              emake DESTDIR="${D}" install
+              gen_usr_ldscript -a usb-1.0
+              use doc && dodoc -r doc/api-1.0
+              find "${ED}" -type f -name "*.la" -delete || die
+              dodoc AUTHORS ChangeLog NEWS PORTING README TODO
+              if use examples; then
+                docinto examples
+                dodoc examples/*.{c,h}
+              fi
+            }

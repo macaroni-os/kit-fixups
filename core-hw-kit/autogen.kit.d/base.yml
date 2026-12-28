@@ -783,3 +783,52 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# app-pda/libimobiledevice-glue (macaroni-os/mark-issues#1075)
+#
+# Official release asset root libimobiledevice-glue-<PV> matches the template
+# default unpack; the GitHub API tag tarball root is
+# libimobiledevice-libimobiledevice-glue-<sha> and the tag archive lacks the
+# pre-generated configure/install-sh/ltmain.sh shipped in the release asset.
+libimobiledevice-glue:
+  generator: builtin-github
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: app-pda
+    github:
+      user: libimobiledevice
+      query: releases
+
+  packages:
+    - libimobiledevice-glue:
+        assets:
+          - name: '{{ .Values.p }}.tar.bz2'
+            matcher: 'libimobiledevice-glue-[0-9]+\.[0-9]+\.[0-9]+\.tar\.bz2$'
+        vars:
+          license: GPL-2+ LGPL-2.1+
+          desc: USB multiplex daemon for use with Apple iPhone/iPod Touch devices
+          homepage: "https://www.libimobiledevice.org/"
+          slot: '0/0.1.0'
+          inherit:
+            - autotools
+          iuse: "static-libs"
+          rdepend: |
+            app-pda/libplist:=
+          depend: '${RDEPEND}'
+          bdepend: |
+            virtual/pkgconfig
+          body: |
+            src_prepare() {
+              default
+              eautoreconf
+            }
+            src_configure() {
+              econf $(use_enable static-libs static) $(usex kernel_linux '' --without-inotify)
+            }
+            src_install() {
+              default
+              find "${D}" -name '*.la' -type f -delete || die
+              cp "${ED}"/usr/lib64/pkgconfig/{{ .Values.pn }}-*.pc "${ED}"/usr/lib64/pkgconfig/{{ .Values.pn }}.pc
+            }

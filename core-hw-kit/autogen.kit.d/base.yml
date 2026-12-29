@@ -783,3 +783,53 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# app-pda/libusbmuxd (macaroni-os/mark-issues#1077)
+#
+# Official release asset root libusbmuxd-<PV> matches the template default
+# unpack; the GitHub API tag tarball root is libimobiledevice-libusbmuxd-<sha>
+# and the tag archive lacks the pre-generated configure/install-sh/ltmain.sh
+# shipped in the release asset.
+libusbmuxd:
+  generator: builtin-github
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: app-pda
+    github:
+      user: libimobiledevice
+      query: releases
+
+  packages:
+    - libusbmuxd:
+        assets:
+          - name: '{{ .Values.p }}.tar.bz2'
+            matcher: 'libusbmuxd-[0-9]+\.[0-9]+\.[0-9]+\.tar\.bz2$'
+        vars:
+          license: GPL-2+ LGPL-2.1+
+          desc: Support library for libimobiledevice projects
+          homepage: "https://www.libimobiledevice.org/"
+          slot: '0/2.0-6'
+          inherit:
+            - autotools
+          iuse: "static-libs"
+          rdepend: |
+            app-pda/libplist:=
+            app-pda/libimobiledevice-glue:=
+          depend: '${RDEPEND}'
+          bdepend: |
+            virtual/pkgconfig
+          body: |
+            src_prepare() {
+              default
+              eautoreconf
+            }
+            src_configure() {
+              econf $(use_enable static-libs static) $(usex kernel_linux '' --without-inotify)
+            }
+            src_install() {
+              default
+              find "${D}" -name '*.la' -type f -delete || die
+              cp "${ED}"/usr/lib64/pkgconfig/{{ .Values.pn }}-*.pc "${ED}"/usr/lib64/pkgconfig/{{ .Values.pn }}.pc
+            }

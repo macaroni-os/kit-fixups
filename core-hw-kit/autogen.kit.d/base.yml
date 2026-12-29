@@ -783,3 +783,120 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# sys-firmware/intel-microcode (macaroni-os/mark-issues#1129)
+#
+# Upstream Intel publishes monthly microcode releases under tags
+# microcode-YYYYMMDD. builtin-github query tags tracks those tags; the tree's
+# `_p20240526` suffix pins the Gentoo-hosted collection snapshot, so the
+# transform appends it and PV matches tree naming. Assets list is non-empty
+# (GitHub API tarball + collection), so the main GitHub tarball is listed
+# first; the collection asset is !vanilla-gated.
+intel_microcode:
+  generator: builtin-github
+
+  defaults:
+    template: ../../templates/simple-github.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: sys-firmware
+    github:
+      user: intel
+      repo: Intel-Linux-Processor-Microcode-Data-Files
+      query: tags
+      match: '^microcode-[0-9]{8}$'
+    transform:
+      - kind: regex
+        match: '^microcode-(.*)$'
+        replace: '${1}_p20240526'
+
+  packages:
+    - intel-microcode:
+        assets:
+          - name: 'microcode-{{ .Values.original_version | replace "microcode-" "" }}.tar.gz'
+            url: 'https://api.github.com/repos/intel/Intel-Linux-Processor-Microcode-Data-Files/tarball/{{ .Values.original_version }}'
+          - name: 'intel-microcode-collection-{{ .Values.collection_snapshot }}.tar.xz'
+            url: 'https://dev.gentoo.org/~sam/distfiles/sys-firmware/intel-microcode/intel-microcode-collection-{{ .Values.collection_snapshot }}.tar.xz'
+            use: '!vanilla'
+        vars:
+          collection_snapshot: "20240526"
+          desc: "Intel IA32/IA64 microcode update data"
+          license: intel-ucode
+          inherit:
+            - linux-info
+            - toolchain-funcs
+          iuse: "+split-ucode +vanilla"
+          bdepend: sys-apps/iucode_tool
+          rdepend: |
+            !<sys-apps/microcode-ctl-1.17-r2
+            >=app-admin/ego-2.5.0.4
+          restrict: "binchecks strip"
+          keywords: "-* amd64 x86"
+          body: |
+            MICROCODE_BLACKLIST_DEFAULT="-s !0x000406f1"
+            MICROCODE_BLACKLIST="${MICROCODE_BLACKLIST:=${MICROCODE_BLACKLIST_DEFAULT}}"
+            MICROCODE_SIGNATURES_DEFAULT=""
+            MICROCODE_SIGNATURES="${MICROCODE_SIGNATURES:=${MICROCODE_SIGNATURES_DEFAULT}}"
+            pkg_pretend() {
+              if [[ "${MICROCODE_BLACKLIST}" != "${MICROCODE_BLACKLIST_DEFAULT}" ]]; then
+                ewarn "MICROCODE_BLACKLIST is set to \"${MICROCODE_BLACKLIST}\" instead of default \"${MICROCODE_BLACKLIST_DEFAULT}\". You are on your own!"
+              fi
+              if [[ "${MICROCODE_SIGNATURES}" != "${MICROCODE_SIGNATURES_DEFAULT}" ]]; then
+                ewarn "The user has opted in for advanced use:"
+                ewarn "MICROCODE_SIGNATURES is set to \"${MICROCODE_SIGNATURES}\" instead of default \"${MICROCODE_SIGNATURES_DEFAULT}\"!"
+              fi
+            }
+            src_prepare() {
+              default
+              rm -f "${S}"/intel-ucod*/list || die
+            }
+            src_install() {
+              MICROCODE_SRC=(
+                "${S}"/intel-ucode/
+                "${S}"/intel-ucode-with-caveats/
+              )
+              if ! use vanilla; then
+                MICROCODE_SRC+=( "${WORKDIR}"/intel-microcode-collection-{{ .Values.collection_snapshot }} )
+              fi
+              opts=(
+                ${MICROCODE_BLACKLIST}
+                ${MICROCODE_SIGNATURES}
+                --overwrite
+                --strict-checks
+                --no-ignore-broken
+                --no-downgrade
+                --list-all
+                --list
+              )
+              keepdir /tmp/intel-ucode && opts+=( --write-firmware="${ED}"/tmp/intel-ucode )
+              iucode_tool \
+                "${opts[@]}" \
+                "${MICROCODE_SRC[@]}" \
+                || die "iucode_tool ${opts[@]} ${MICROCODE_SRC[@]}"
+              dodoc releasenote.md
+            }
+            pkg_preinst() {
+              if use split-ucode; then
+                dodir /lib/firmware
+                mv "${ED}/tmp/intel-ucode" "${ED}/lib/firmware" || die "Failed to install splitted ucodes!"
+              fi
+              rm -r "${ED}/tmp" || die "Failed to cleanup '${ED}/tmp'"
+            }
+            pkg_postinst() {
+              if [ "$ROOT" = "/" ]; then
+                /usr/bin/ego boot microcode || die
+                einfo "Your boot microcode has been updated via ego!"
+              fi
+              if kernel_is -lt 4 14 34; then
+                ewarn "${P} contains microcode updates which require"
+                ewarn "additional kernel patches which aren't yet included in kernel <4.14.34."
+                ewarn "Loading such a microcode through kernel interface from an unpatched kernel"
+                ewarn "can crash your system!"
+                ewarn ""
+                ewarn "Those microcodes are blacklisted per default. However, if you have altered"
+                ewarn "MICROCODE_BLACKLIST or MICROCODE_SIGNATURES, you maybe have unintentionally"
+                ewarn "re-enabled those microcodes...!"
+                ewarn ""
+                ewarn "Check \"${EROOT}/usr/share/doc/${PN}-*/releasenot*\" if your microcode update"
+                ewarn "requires additional kernel patches or not."
+              fi
+            }

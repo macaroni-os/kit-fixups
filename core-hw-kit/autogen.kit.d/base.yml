@@ -783,3 +783,43 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# app-laptop/radeontool (macaroni-os/mark-issues#1072)
+#
+# Upstream publishes tarballs on a plain Apache directory listing at
+# people.freedesktop.org; builtin-dirlisting parses its <a href> entries for
+# version discovery. Assets are pinned explicitly to the listing's tar.bz2.
+radeontool:
+  generator: builtin-dirlisting
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    category: app-laptop
+    dir:
+      url: 'https://people.freedesktop.org/~airlied/radeontool/'
+      matcher: 'radeontool-[0-9]+\.[0-9]+\.[0-9]+\.tar\.bz2$'
+    transform:
+      - kind: regex
+        match: '^radeontool-(.*)\.tar\.bz2$'
+        replace: '${1}'
+    assets:
+      - name: '{{ .Values.p }}.tar.bz2'
+        url: 'https://people.freedesktop.org/~airlied/radeontool/radeontool-{{ .Values.version }}.tar.bz2'
+
+  packages:
+    - radeontool:
+        vars:
+          license: ZLIB
+          desc: "Manage the backlight, external video output and registers of ATI Radeon cards"
+          homepage: "https://cgit.freedesktop.org/~airlied/radeontool/"
+          inherit:
+            - toolchain-funcs
+          rdepend: |
+            x11-libs/libpciaccess
+          depend: |
+            ${RDEPEND}
+            virtual/pkgconfig
+          body: |
+            src_install() {
+              emake install DESTDIR="${D}"
+            }

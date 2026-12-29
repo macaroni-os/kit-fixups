@@ -783,3 +783,105 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# app-pda/libplist (macaroni-os/mark-issues#1076)
+#
+# Official release asset root libplist-<PV> matches the template default
+# unpack; the GitHub API tag tarball root is libimobiledevice-libplist-<sha>
+# and the tag archive lacks the pre-generated configure/install-sh/ltmain.sh
+# shipped in the release asset.
+libplist:
+  generator: builtin-github
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: app-pda
+    github:
+      user: libimobiledevice
+      query: releases
+
+  packages:
+    - libplist:
+        assets:
+          - name: '{{ .Values.p }}.tar.bz2'
+            matcher: 'libplist-[0-9]+\.[0-9]+\.[0-9]+\.tar\.bz2$'
+        vars:
+          license: GPL-2 LGPL-2.1
+          desc: Support library to deal with Apple Property Lists (Binary & XML)
+          homepage: "https://www.libimobiledevice.org/"
+          slot: '0/2.0-3'
+          python_compat: python3+
+          inherit:
+            - autotools
+            - python-r1
+            - toolchain-funcs
+          iuse: "python"
+          required_use: 'python? ( ${PYTHON_REQUIRED_USE} )'
+          rdepend: |
+            python? ( ${PYTHON_DEPS} )
+          depend: '${RDEPEND}'
+          bdepend: |
+            virtual/pkgconfig
+            python? ( dev-python/cython[${PYTHON_USEDEP}] )
+          docs:
+            - AUTHORS
+            - NEWS
+            - README.md
+          body: |
+            BUILD_DIR="${S}_build"
+            src_prepare() {
+              default
+              eautoreconf
+            }
+            src_configure() {
+              local ECONF_SOURCE="${S}"
+              do_configure() {
+                mkdir -p "${BUILD_DIR}" || die
+                pushd "${BUILD_DIR}" >/dev/null || die
+                econf --disable-static "${@}"
+                popd >/dev/null || die
+              }
+              do_configure_python() {
+                local -x PYTHON_LDFLAGS="$(python_get_LIBS)"
+                do_configure "$@"
+              }
+              # Don't prefer clang.
+              tc-export CC CXX
+              do_configure --without-cython
+              use python && python_foreach_impl do_configure_python
+            }
+            src_compile() {
+              local native_builddir=${BUILD_DIR}
+              ln -s "${native_builddir}/src/libplist-2.0.la" \
+                "${native_builddir}/src/libplist.la" || die
+              python_compile() {
+                emake -C "${BUILD_DIR}"/cython \
+                  VPATH="${S}/cython:${native_builddir}/cython" \
+                  plist_la_LIBADD="${native_builddir}/src/libplist-2.0.la"
+              }
+              pushd "${BUILD_DIR}" >/dev/null || die
+              emake
+              use python && python_foreach_impl python_compile
+              popd >/dev/null || die
+            }
+            src_install() {
+              python_install() {
+                emake -C "${BUILD_DIR}/cython" \
+                  VPATH="${S}/cython:${native_builddir}/cython" \
+                  DESTDIR="${D}" install
+              }
+              local native_builddir=${BUILD_DIR}
+              pushd "${BUILD_DIR}" >/dev/null || die
+              emake DESTDIR="${D}" install
+              use python && python_foreach_impl python_install
+              popd >/dev/null || die
+              einstalldocs
+              if use python ; then
+                insinto /usr/include/plist/cython
+                doins cython/plist.pxd
+              fi
+              find "${ED}" -name '*.la' -delete || die
+              # upstream libplist issue #163 / commit 137716df3f197a7184c1fba88fcb30480dafd6e0
+              dosym ./libplist-2.0.pc /usr/$(get_libdir)/pkgconfig/libplist.pc
+            }

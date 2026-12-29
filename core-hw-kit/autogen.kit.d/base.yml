@@ -783,3 +783,126 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+
+# sys-power/pm-utils (macaroni-os/mark-issues#1118)
+#
+# pm-utils.freedesktop.org releases page is an HTML table listing with relative
+# hrefs pm-utils-<semver>.tar.gz; builtin-dirlisting parses href values and
+# path.Base yields filename; transform strips pm-utils- prefix and .tar.gz
+# suffix to semver PV. Latest pm-utils entry is 1.4.1 (tree 1.4.1-r7 revision
+# dropped). No assets: dirlisting link is dir.url + href and yields exact
+# upstream URL. Tree files payload (12 patches, logrotate, sleep/power hooks)
+# copied into autogen.kit.d/pm-utils flat files_dir; patches applied through
+# PATCHES + default src_prepare instead of manual epatch; eutils dropped
+# (unused after PATCHES), multilib kept for get_libdir. Tree DOCS globs
+# expanded to explicit 9 files; generated docs key + einstalldocs. Tree
+# src_install default + doman + rm upstream docs + config/logrotate/hooks +
+# rm debian-removed hooks + fperms defaults preserved; brace expansions
+# expanded to explicit rm/doexe lines. RDEPEND nested video_cards_intel/vbetool
+# condition preserved; baseline needed USE=video_cards_intel workaround because
+# tree sys-apps/vbetool atom absent in container.
+pm-utils:
+  generator: builtin-dirlisting
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: sys-power
+    dir:
+      url: 'https://pm-utils.freedesktop.org/releases/'
+      matcher: 'pm-utils-[0-9]+\.[0-9]+\.[0-9]+\.tar\.gz$'
+    transform:
+      - kind: regex
+        match: '^pm-utils-([0-9]+\.[0-9]+\.[0-9]+)\.tar\.gz$'
+        replace: '${1}'
+
+  packages:
+    - pm-utils:
+        vars:
+          license: GPL-2
+          desc: Suspend and hibernation utilities
+          homepage: "https://pm-utils.freedesktop.org/"
+          inherit:
+            - multilib
+          iuse: "alsa debug ntp video_cards_intel video_cards_radeon"
+          rdepend: |
+            !<app-laptop/laptop-mode-tools-1.55-r1
+            !sys-power/powermgmt-base[-pm-utils(+)]
+            sys-apps/dbus
+            >=sys-apps/util-linux-2.13
+            sys-power/pm-quirks
+            alsa? ( media-sound/alsa-utils )
+            ntp? ( || ( net-misc/ntp net-misc/openntpd ) )
+            amd64? (
+              !video_cards_intel? ( sys-apps/vbetool )
+            )
+            x86? (
+              !video_cards_intel? ( sys-apps/vbetool )
+            )
+            video_cards_radeon? ( app-laptop/radeontool )
+          depend: '${RDEPEND}'
+          patches:
+            - 1.4.1-bluetooth-sync.patch
+            - 1.4.1-disable-sata-alpm.patch
+            - 1.4.1-fix-intel-audio-powersave-hook.patch
+            - 1.4.1-logging-append.patch
+            - 1.4.1-fix-alpm-typo.patch
+            - 1.4.1-inhibit-on-right-status.patch
+            - 1.4.1-ignore-led-failure.patch
+            - 1.4.1-run-hook-logging.patch
+            - 1.4.1-suspend-hybrid.patch
+            - 1.4.1-uswsusp-hibernate-mode.patch
+            - 1.4.1-xfs_buffer_arguments.patch
+            - 1.4.1-echo-n.patch
+          docs:
+            - AUTHORS
+            - ChangeLog
+            - NEWS
+            - TODO
+            - README
+            - README.debugging
+            - README.distributions
+            - pm/HOWTO.hooks
+            - pm/HOWTO.modules
+          body: |
+            src_prepare() {
+              local ignore="01grub"
+              use ntp || ignore+=" 90clock"
+
+              use debug && echo 'PM_DEBUG="true"' > "${T}"/gentoo
+              echo "HOOK_BLACKLIST=\"${ignore}\"" >> "${T}"/gentoo
+
+              default
+            }
+            src_configure() {
+              ECONF_SOURCE="${S}" econf --disable-doc
+            }
+            src_install() {
+              default
+              doman man/*.{1,8}
+
+              rm -r "${ED}"/usr/share/doc/${PN}
+
+              insinto /etc/pm/config.d
+              doins "${T}"/gentoo
+
+              insinto /etc/logrotate.d
+              newins "${FILESDIR}"/pm-utils.logrotate pm-utils
+
+              exeinto /usr/$(get_libdir)/pm-utils/sleep.d
+              doexe "${FILESDIR}"/sleep.d/50unload_alx
+
+              exeinto /usr/$(get_libdir)/pm-utils/power.d
+              doexe "${FILESDIR}"/power.d/pci_devices
+              doexe "${FILESDIR}"/power.d/usb_bluetooth
+
+              rm -f "${ED}"/usr/$(get_libdir)/pm-utils/sleep.d/55NetworkManager
+              rm -f "${ED}"/usr/$(get_libdir)/pm-utils/sleep.d/49bluetooth
+              rm -f "${ED}"/usr/$(get_libdir)/pm-utils/power.d/hal-cd-polling
+              rm -f "${ED}"/usr/$(get_libdir)/pm-utils/power.d/journal-commit
+              rm -f "${ED}"/usr/$(get_libdir)/pm-utils/power.d/readahead
+              rm -f "${ED}"/usr/$(get_libdir)/pm-utils/power.d/harddrive
+
+              fperms +x /usr/$(get_libdir)/pm-utils/defaults
+            }

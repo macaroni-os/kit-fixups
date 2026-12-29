@@ -783,3 +783,37 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# net-wireless/bluez-hcidump (macaroni-os/mark-issues#1086)
+#
+# Upstream publishes source tarballs on the plain kernel.org bluetooth
+# directory listing; builtin-dirlisting parses its <a href> entries for
+# version discovery. Assets are pinned explicitly to the listing's tar.xz.
+bluez-hcidump:
+  generator: builtin-dirlisting
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    category: net-wireless
+    dir:
+      url: 'https://www.kernel.org/pub/linux/bluetooth/'
+      matcher: 'bluez-hcidump-[0-9]+(\.[0-9]+)+\.tar\.xz$'
+    transform:
+      - kind: regex
+        match: '^bluez-hcidump-(.*)\.tar\.xz$'
+        replace: '${1}'
+    assets:
+      - name: '{{ .Values.p }}.tar.xz'
+        url: 'https://mirrors.edge.kernel.org/pub/linux/bluetooth/bluez-hcidump-{{ .Values.version }}.tar.xz'
+
+  packages:
+    - bluez-hcidump:
+        vars:
+          desc: "Bluetooth HCI packet analyzer"
+          homepage: "https://www.bluez.org/"
+          license: GPL-2
+          rdepend: |
+            net-wireless/bluez
+          depend: |
+            ${RDEPEND}
+            virtual/pkgconfig

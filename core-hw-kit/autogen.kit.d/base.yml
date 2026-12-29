@@ -783,3 +783,46 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+
+# sys-firmware/seabios-bin (macaroni-os/mark-issues#1124)
+#
+# Prebuilt binary xpak shape (§3.67): tree pins dev.gentoo.org/~ajak/distfiles/
+# seabios-1.16.0-1.xpak (BINPKG=${P/-bin/}-1 = seabios-1.16.0-1); upstream
+# seabios.org releases are source tarballs, not this prebuilt xpak, so pinned
+# builtin-noop justified; asset name matches tree Manifest distfile
+# seabios-1.16.0-1.xpak. Tree S="${WORKDIR}"; custom src_unpack decompresses
+# single-stream xz and pipes tar -x; src_install mv usr "${ED}". RDEPEND
+# blocker !sys-firmware/seabios; consumer qemu RDEPEND references
+# sys-firmware/seabios-bin. Version 1.16.0 preserved.
+seabios-bin:
+  generator: builtin-noop
+  template:
+    engine: helm
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: sys-firmware
+
+  packages:
+    - seabios-bin:
+        assets:
+          - name: 'seabios-1.16.0-1.xpak'
+            url: 'https://dev.gentoo.org/~ajak/distfiles/seabios-1.16.0-1.xpak'
+        vars:
+          versions:
+            - "1.16.0"
+          license: LGPL-3 GPL-3
+          desc: Open Source implementation of a 16-bit x86 BIOS
+          homepage: "https://www.seabios.org/"
+          s: '${WORKDIR}'
+          rdepend: |
+            !sys-firmware/seabios
+          body: |
+            src_unpack() {
+              tar -x < <(xz -c -d --single-stream "${DISTDIR}/seabios-1.16.0-1.xpak") || die "unpacking binpkg failed"
+            }
+            src_install() {
+              mv usr "${ED}" || die
+            }

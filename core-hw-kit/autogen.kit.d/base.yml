@@ -783,3 +783,82 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# sys-power/acpid (macaroni-os/mark-issues#1113)
+#
+# Upstream publishes releases on SourceForge only; the best_release.json
+# endpoint is a machine-readable JSON feed reporting the latest source
+# tarball filename and download URL. Legacy Gentoo extras tarball is dropped
+# in favor of a files_dir payload with the same init/systemd/ACPI defaults.
+acpid:
+  generator: builtin-json
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: sys-power
+    json:
+      url: 'https://sourceforge.net/projects/acpid2/best_release.json'
+      version_filter: '$.release.filename'
+    transform:
+      - kind: regex
+        match: '^/acpid-(.*)\.tar\.xz$'
+        replace: '${1}'
+    assets:
+      - name: '{{ .Values.p }}.tar.xz'
+        url: 'https://downloads.sourceforge.net/acpid2/acpid-{{ .Values.version }}.tar.xz'
+
+  packages:
+    - acpid:
+        vars:
+          desc: "Daemon for Advanced Configuration and Power Interface"
+          homepage: "https://sourceforge.net/projects/acpid2/"
+          license: GPL-2
+          inherit:
+            - linux-info
+            - systemd
+          iuse: selinux
+          rdepend: |
+            selinux? ( sec-policy/selinux-apm )
+          depend: |
+            sys-kernel/linux-headers
+          body: |
+            pkg_pretend() {
+              local CONFIG_CHECK="~INPUT_EVDEV"
+              local WARNING_INPUT_EVDEV="CONFIG_INPUT_EVDEV is required for ACPI button event support."
+              [[ ${MERGE_TYPE} != buildonly ]] && check_extra_config
+            }
+            pkg_setup() { :; }
+            src_install() {
+              emake DESTDIR="${D}" install
+
+              newdoc kacpimon/README README.kacpimon
+              dodoc -r samples
+              rm -f "${D}"/usr/share/doc/${PF}/COPYING || die
+
+              exeinto /etc/acpi
+              newexe "${FILESDIR}"/acpid-1.0.6-default.sh default.sh
+              exeinto /etc/acpi/actions
+              newexe samples/powerbtn/powerbtn.sh powerbtn.sh
+              insinto /etc/acpi/events
+              newins "${FILESDIR}"/acpid-1.0.4-default default
+
+              newinitd "${FILESDIR}"/acpid-2.0.26-init.d acpid
+              newconfd "${FILESDIR}"/acpid-2.0.16-conf.d acpid
+
+              systemd_dounit "${FILESDIR}"/acpid.{service,socket}
+            }
+            pkg_postinst() {
+              if [[ -z ${REPLACING_VERSIONS} ]]; then
+                elog
+                elog "You may wish to read your distribution's power management documentation."
+                elog
+              fi
+
+              mkdir -p "${ROOT%/}"/run
+
+              if ! grep -qs "^tmpfs.*/run " "${ROOT%/}"/proc/mounts ; then
+                echo
+                ewarn "You should reboot the system now to get /run mounted with tmpfs!"
+              fi
+            }

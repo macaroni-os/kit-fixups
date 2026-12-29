@@ -783,3 +783,52 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# net-wireless/wireless-regdb (macaroni-os/mark-issues#1089)
+#
+# kernel.org directory listing is an HTML autoindex; builtin-dirlisting parses
+# hrefs as version source. Asset join dir.url + "/" + name 404s because the
+# href is root-relative; pin assets[].url with {{ .Values.version }}.
+# Upstream 2026.09.03 renamed pubkey sforshee.key.pub.pem -> wens.key.pub.pem;
+# tree install path /etc/wireless-regdb/pubkeys preserved.
+wireless-regdb:
+  generator: builtin-dirlisting
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    category: net-wireless
+    dir:
+      url: 'https://www.kernel.org/pub/software/network/wireless-regdb/'
+      matcher: 'wireless-regdb-[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.tar\.xz$'
+    transform:
+      - kind: regex
+        match: '^wireless-regdb-(.*)\.tar\.xz$'
+        replace: '${1}'
+    assets:
+      - name: 'wireless-regdb-{{ .Values.version }}.tar.xz'
+        url: 'https://www.kernel.org/pub/software/network/wireless-regdb/wireless-regdb-{{ .Values.version }}.tar.xz'
+
+  packages:
+    - wireless-regdb:
+        vars:
+          license: ISC
+          desc: Binary regulatory database for CRDA
+          homepage: "https://wireless.kernel.org/en/developers/Regulatory"
+          docs:
+            - README
+            - db.txt
+          body: |
+            src_compile() {
+              einfo "Recompiling regulatory.bin from db.txt would break CRDA verify. Installing unmodified binary version."
+            }
+            src_install() {
+              insinto /usr/lib/crda
+              doins regulatory.bin
+              insinto /etc/wireless-regdb/pubkeys
+              doins wens.key.pub.pem
+              insinto /lib/firmware
+              doins regulatory.db
+              doins regulatory.db.p7s
+              doman regulatory.bin.5
+              einstalldocs
+            }

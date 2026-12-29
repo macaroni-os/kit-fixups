@@ -783,3 +783,132 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+
+# net-wireless/irda-utils (macaroni-os/mark-issues#1087)
+#
+# SourceForge irda files page HTML folder links are version source; builtin-
+# dirlisting parses href values and path.Base yields semver folder names
+# (0.9.18); transform strips folder to PV. Latest irda-utils folder 0.9.18
+# (tree 0.9.18-r6 revision dropped). Asset URL pinned because dir.url + "/" +
+# name join 404s. Tree files payload (9 patches + init/confd/rules/scripts)
+# copied into flat autogen.kit.d/irda-utils; patches use plain upstream-root
+# prefixes (irda-utils-0.9.18/...), so EAPI 7 eapply -p1 strips first component
+# to source-root paths; sequential application verified. Tree inherit eutils
+# dropped (epatch/epatch_user replaced by default PATCHES + eapply_user);
+# flag-o-matic/toolchain-funcs/udev kept for append flags, tc-get*, udev rules.
+# Tree docs custom newdoc/dohtml preserved; README moved to docs key + einstalldocs.
+# RDEPEND preserved; DEPEND RDEPEND + !app-laptop/smcinit; virtual/pkgconfig
+# moved to BDEPEND. Tree EAPI 5 → 7; KEYWORDS legacy → *.
+irda-utils:
+  generator: builtin-dirlisting
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: net-wireless
+    dir:
+      url: 'https://sourceforge.net/projects/irda/files/irda-utils/'
+      matcher: 'irda-utils/[0-9]+\.[0-9]+\.[0-9]+/$'
+    transform:
+      - kind: regex
+        match: '^([0-9]+\.[0-9]+\.[0-9]+)$'
+        replace: '${1}'
+    assets:
+      - name: 'irda-utils-{{ .Values.version }}.tar.gz'
+        url: 'https://sourceforge.net/projects/irda/files/irda-utils/{{ .Values.version }}/irda-utils-{{ .Values.version }}.tar.gz/download'
+
+  packages:
+    - irda-utils:
+        vars:
+          license: GPL-2
+          desc: IrDA management and handling utilities
+          homepage: "http://irda.sourceforge.net"
+          inherit:
+            - flag-o-matic
+            - toolchain-funcs
+            - udev
+          rdepend: |
+            dev-libs/glib:2
+            >=sys-apps/pciutils-2.2.7-r1
+            sys-process/procps
+            sys-apps/setserial
+            sys-apps/grep
+            virtual/udev
+          depend: |
+            ${RDEPEND}
+            !app-laptop/smcinit
+          bdepend: |
+            virtual/pkgconfig
+          patches:
+            - irda-utils-rh1.patch
+            - irda-utils-0.9.18-makefile.diff
+            - irda-utils-0.9.18-smcinit.diff
+            - irda-utils-0.9.18-io.h.diff
+            - irda-utils-0.9.18-dofail.patch
+            - irda-utils-0.9.18-asneeded.patch
+            - irda-utils-0.9.18-ldflags.patch
+            - irda-utils-0.9.18-headers.patch
+            - irdadump.patch
+          docs:
+            - README
+          body: |
+            src_prepare() {
+              default
+              eapply_user
+
+              append-flags "-fno-strict-aliasing" # bug????
+              append-cflags -std=gnu89
+
+              sed -i \
+                -e "/^CC/s:gcc:$(tc-getCC):" \
+                -e "/^LD/s:ld:$(tc-getLD):" \
+                -e "/^AR/s:ar:$(tc-getAR):" \
+                -e "/^RANLIB/s:ranlib:$(tc-getRANLIB):" \
+                -e "/^CFLAGS/s:-O2:${CFLAGS}:" \
+                Makefile */Makefile || die
+
+              sed -i -e "s:-lpci:$(pkg-config --libs libpci):g" smcinit/Makefile || die
+
+              sed -i -e "s:^\(DIRS.*=.* \)etc \(.*\):\1\2:g" Makefile || die
+
+              sed -i -e "s:\(write_pid();\):/* \1 */:g" irattach/util.c || die
+            }
+            src_compile() {
+              emake RPM_OPT_FLAGS="${CFLAGS}" RPM_BUILD_ROOT="${D}" ROOT="${D}"
+            }
+            src_install() {
+              dodir /usr/bin
+              dodir /usr/sbin
+
+              emake install RPM_OPT_FLAGS="${CFLAGS}" ROOT="${D}" \
+                MANDIR="${D}/usr/share/man"
+
+              newdoc ethereal/README README.wireshark
+              newdoc irattach/README README.irattach
+              newdoc irdadump/README README.irdadump
+              newdoc irdaping/README README.irdaping
+              newdoc irsockets/README README.irsockets
+              newdoc tekram/README README.tekram
+              newdoc smcinit/README README.smcinit
+              newdoc smcinit/README.Peri README.smcinit.Peri
+              newdoc smcinit/README.Rob README.smcinit.Rob
+              newdoc smcinit/README.Tom README.smcinit.Tom
+              newdoc irattach/ChangeLog ChangeLog.irattach
+              newdoc irdadump/ChangeLog ChangeLog.irdadump
+              newdoc smcinit/ChangeLog ChangeLog.smcinit
+              insinto /usr/share/doc/${PF}/html
+              doins smcinit/RobMiller-irda.html
+              einstalldocs
+
+              newconfd "${FILESDIR}/irda.confd" irda
+              newinitd "${FILESDIR}/irda.initd" irda
+
+              insinto /etc/modprobe.d
+              newins "${FILESDIR}/irda.modsd" irda.conf
+
+              udev_newrules "${FILESDIR}/irda.rules" 53-irda.rules
+              exeinto "$(get_udevdir)"
+              newexe "${FILESDIR}/irda-setup.sh" irda-setup
+              newexe "${FILESDIR}/irda-usb.sh" irda-usb
+            }

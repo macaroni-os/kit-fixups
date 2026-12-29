@@ -783,3 +783,69 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# dev-libs/libusb-compat (macaroni-os/mark-issues#1081)
+#
+# Upstream GitHub releases; release title "libusb-compat-0.1 v0.1.9" -> transform
+# regex to extract 0.1.9. Official release asset libusb-compat-0.1.9.tar.gz has
+# root libusb-compat-0.1.9 matching template default unpack and ships generated
+# configure/Makefile.in; tag archive root libusb-compat-0.1-0.1.9-... lacks configure.
+# Tree multilib-minimal collapsed to plain build per §3.9; MULTILIB_USEDEP and
+# CHOST tool dropped; gen_usr_ldscript preserved.
+libusb-compat:
+  generator: builtin-github
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    category: dev-libs
+    github:
+      user: libusb
+      repo: libusb-compat-0.1
+      query: releases
+    transform:
+      - kind: regex
+        match: '^libusb-compat-0\.1 v([0-9.]+)$'
+        replace: '${1}'
+
+  packages:
+    - libusb-compat:
+        assets:
+          - name: '{{ .Values.p }}.tar.gz'
+            matcher: 'libusb-compat-[0-9]+\.[0-9]+\.[0-9]+\.tar\.gz$'
+        vars:
+          license: LGPL-2.1
+          desc: Userspace access to USB devices (libusb-0.1 compat wrapper)
+          homepage: "https://libusb.info"
+          inherit:
+            - autotools
+            - usr-ldscript
+          iuse: "debug examples"
+          rdepend: |
+            virtual/libusb:1
+            !dev-libs/libusb:0
+          depend: '${RDEPEND}'
+          bdepend: |
+            virtual/pkgconfig
+          docs:
+            - README
+            - NEWS
+            - ChangeLog
+            - AUTHORS
+          body: |
+            src_prepare() {
+              default
+              eautoreconf
+            }
+            src_configure() {
+              ECONF_SOURCE="${S}" econf $(use_enable debug debug-log)
+            }
+            src_install() {
+              emake DESTDIR="${D}" install
+              gen_usr_ldscript -a usb
+              einstalldocs
+              if use examples; then
+                docinto examples
+                dodoc examples/*.c
+              fi
+              find "${ED}" -name '*.la' -delete || die
+            }

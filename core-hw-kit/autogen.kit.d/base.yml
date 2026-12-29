@@ -783,3 +783,231 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# net-wireless/bluez (macaroni-os/mark-issues#1084)
+#
+# Upstream publishes GitHub releases without uploaded assets; the generator
+# recovers api.github.com/repos/bluez/bluez/tarball/<tag> and simple-github.tmpl
+# renames the unpack root bluez-bluez-<sha7> to ${S}. The tags endpoint is
+# paginated and tag 5.88 lives on page 5 (30/page), so num_pages: 6 keeps the
+# release/tag cross-check selecting 5.88.
+bluez:
+  generator: builtin-github
+
+  defaults:
+    template: ../../templates/simple-github.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: net-wireless
+    github:
+      user: bluez
+      repo: bluez
+      query: releases
+      num_pages: 6
+
+  packages:
+    - bluez:
+        vars:
+          python_compat: python3+
+          license: GPL-2+ LGPL-2.1+
+          desc: Bluetooth Tools and System Daemons for Linux
+          homepage: http://www.bluez.org
+          slot: '0/3'
+          inherit:
+            - autotools
+            - linux-info
+            - python-single-r1
+            - systemd
+            - udev
+          patches:
+            - bluez-udevadm-path-r1.patch
+            - bluez-5.68-obex-use-glib-path-functions.patch
+            - bluez-5.63-use-queue_push_tail.patch
+          iuse: "btpclient cups doc debug deprecated extra-tools experimental +mesh midi +obex +readline selinux systemd test-programs +udev"
+          required_use: |
+            extra-tools? ( deprecated readline )
+            test-programs? ( ${PYTHON_REQUIRED_USE} )
+          depend: |
+            dev-libs/glib:2
+            btpclient? ( dev-libs/ell )
+            cups? ( net-print/cups:= )
+            mesh? (
+              dev-libs/ell
+              dev-libs/json-c:=
+              sys-libs/readline:0=
+            )
+            midi? ( media-libs/alsa-lib )
+            obex? ( dev-libs/libical:= )
+            readline? ( sys-libs/readline:0= )
+            systemd? ( sys-apps/systemd )
+            sys-apps/dbus:=
+            udev? ( virtual/udev )
+          rdepend: |
+            dev-libs/glib:2
+            btpclient? ( dev-libs/ell )
+            cups? ( net-print/cups:= )
+            mesh? (
+              dev-libs/ell
+              dev-libs/json-c:=
+              sys-libs/readline:0=
+            )
+            midi? ( media-libs/alsa-lib )
+            obex? ( dev-libs/libical:= )
+            readline? ( sys-libs/readline:0= )
+            systemd? ( sys-apps/systemd )
+            sys-apps/dbus:=
+            udev? ( virtual/udev )
+            selinux? ( sec-policy/selinux-bluetooth )
+            test-programs? (
+              ${PYTHON_DEPS}
+              $(python_gen_cond_dep '
+                >=dev-python/dbus-python-1[${PYTHON_USEDEP}]
+                dev-python/pygobject:3[${PYTHON_USEDEP}]
+              ')
+            )
+          bdepend: |
+            dev-python/docutils
+            virtual/pkgconfig
+            test-programs? (
+              ${PYTHON_DEPS}
+              $(python_gen_cond_dep '
+                >=dev-python/dbus-python-1[${PYTHON_USEDEP}]
+                dev-python/pygobject:3[${PYTHON_USEDEP}]
+              ')
+            )
+          body: |
+            pkg_setup() {
+              CONFIG_CHECK="~NET ~BT ~BT_RFCOMM ~BT_RFCOMM_TTY ~BT_BNEP ~BT_BNEP_MC_FILTER
+                ~BT_BNEP_PROTO_FILTER ~BT_HIDP ~CRYPTO_USER_API_HASH ~CRYPTO_USER_API_SKCIPHER ~RFKILL"
+              if use mesh; then
+                CONFIG_CHECK="${CONFIG_CHECK} ~CRYPTO_USER
+                  ~CRYPTO_USER_API ~CRYPTO_USER_API_AEAD ~CRYPTO_AES ~CRYPTO_CCM ~CRYPTO_AEAD ~CRYPTO_CMAC
+                  ~CRYPTO_MD5 ~CRYPTO_SHA1 ~KEY_DH_OPERATIONS"
+              fi
+              linux-info_pkg_setup
+
+              if use test-programs; then
+                python-single-r1_pkg_setup
+              fi
+
+              if ! use udev; then
+                ewarn
+                ewarn "You are installing ${PN} with USE=-udev. This means various bluetooth"
+                ewarn "devices and adapters from Apple, Dell, Logitech etc. will not work,"
+                ewarn "and hid2hci will not be available."
+                ewarn
+              fi
+            }
+
+            src_prepare() {
+              default
+
+              eautoreconf
+
+              if use cups; then
+                sed -i \
+                  -e "s:cupsdir = \$(libdir)/cups:cupsdir = $(cups-config --serverbin):" \
+                  Makefile.in Makefile.tools || die
+              fi
+            }
+
+            src_configure() {
+              local myconf=(
+                ac_cv_header_readline_readline_h=$(usex readline)
+                ac_cv_header_readline_readline_h=$(usex mesh)
+              )
+
+              econf \
+                --localstatedir=/var \
+                --disable-android \
+                --enable-datafiles \
+                --enable-optimization \
+                $(use_enable debug) \
+                --enable-pie \
+                --enable-threads \
+                --enable-library \
+                --enable-tools \
+                --enable-manpages \
+                --enable-monitor \
+                --with-systemdsystemunitdir="$(systemd_get_systemunitdir)" \
+                --with-systemduserunitdir="$(systemd_get_userunitdir)" \
+                $(use_enable btpclient) \
+                $(use_enable btpclient external-ell) \
+                $(use_enable cups) \
+                $(use_enable deprecated) \
+                $(use_enable experimental) \
+                $(use_enable mesh) \
+                $(use_enable mesh external-ell) \
+                $(use_enable midi) \
+                $(use_enable obex) \
+                $(use_enable readline client) \
+                $(use_enable systemd) \
+                $(use_enable test-programs test) \
+                $(use_enable udev) \
+                $(use_enable udev hid2hci) \
+                $(use_enable udev sixaxis)
+            }
+
+            src_compile() {
+              default
+            }
+
+            src_install() {
+              emake DESTDIR="${D}" install
+
+              if use extra-tools; then
+                ewarn "Upstream doesn't support using this tools and their bugs are"
+                ewarn "likely to be ignored forever, also they can break without"
+                ewarn "previous announcement."
+                ewarn "Upstream also states all this tools are not really needed,"
+                ewarn "then, if you still need to rely on them, you must ask them"
+                ewarn "to either install that tool by default or add the needed"
+                ewarn "functionality to the existing 'official' tools."
+                ewarn "Please report this issues to:"
+                ewarn "http://www.bluez.org/development/lists/"
+
+                dobin tools/btmgmt
+                dobin tools/avinfo
+              fi
+
+              use btpclient && dobin client/btpclient/btpclient
+
+              if use test-programs; then
+                rm "${ED}"/usr/$(get_libdir)/bluez/test/simple-player || die
+                rm "${ED}"/usr/$(get_libdir)/bluez/test/test-hfp || die
+
+                python_fix_shebang "${ED}"/usr/$(get_libdir)/bluez/test
+
+                for i in $(find "${ED}"/usr/$(get_libdir)/bluez/test -maxdepth 1 -type f ! -name "*.*"); do
+                  dosym "/usr/$(get_libdir)/bluez/test/${i##*/}" /usr/bin/bluez-"${i##*/}"
+                done
+              fi
+
+              if use systemd; then
+                dosym obex.service /usr/lib/systemd/user/dbus-org.bluez.obex.service
+              fi
+
+              find "${D}" -name '*.la' -type f -delete || die
+
+              keepdir /var/lib/bluetooth
+
+              insinto /etc/bluetooth
+              local d
+              for d in input network; do
+                doins profiles/${d}/${d}.conf
+              done
+              sed -i 's/#\[Policy\]$/\[Policy\]/; s/#AutoEnable=false/AutoEnable=true/' src/main.conf || die
+              doins src/main.conf
+
+              newinitd "${FILESDIR}"/bluetooth-init.d-r5 bluetooth
+              newconfd "${FILESDIR}"/bluetooth-conf.d bluetooth
+
+              einstalldocs
+              use doc && dodoc doc/*.txt
+            }
+
+            pkg_postinst() {
+              use udev && udev_reload
+              systemd_reenable bluetooth.service
+
+              has_version net-dialup/ppp || elog "To use dial up networking you must install net-dialup/ppp"
+            }

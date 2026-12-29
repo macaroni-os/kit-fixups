@@ -783,3 +783,88 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# sys-boot/os-prober (macaroni-os/mark-issues#1107)
+#
+# debian pool directory listing is HTML autoindex; builtin-dirlisting parses
+# hrefs as version source. Asset join dir.url + "/" + name 404s; pin assets[].url.
+# Upstream 1.85 includes Exherbo detection in 90linux-distro; legacy exherbo
+# patch obsolete. readme.gentoo-r1 dropped per §3.65; plain einfo in pkg_postinst.
+os-prober:
+  generator: builtin-dirlisting
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    category: sys-boot
+    dir:
+      url: 'https://deb.debian.org/debian/pool/main/o/os-prober/'
+      matcher: 'os-prober_[0-9]+\.[0-9]+\.tar\.xz$'
+    transform:
+      - kind: regex
+        match: '^os-prober_(.*)\.tar\.xz$'
+        replace: '${1}'
+    assets:
+      - name: 'os-prober_{{ .Values.version }}.tar.xz'
+        url: 'https://deb.debian.org/debian/pool/main/o/os-prober/os-prober_{{ .Values.version }}.tar.xz'
+
+  packages:
+    - os-prober:
+        vars:
+          license: GPL-3
+          desc: Utility to detect other OSs on a set of drives
+          homepage: "https://packages.debian.org/source/sid/os-prober"
+          inherit:
+            - toolchain-funcs
+          extra_envs:
+            - QA_MULTILIB_PATHS="usr/lib/os-prober/.*"
+          docs:
+            - README
+            - TODO
+            - debian/changelog
+          rdepend: |
+            sys-boot/grub:2[mount]
+          body: |
+            src_prepare() {
+              default
+              # use default GNU rules
+              rm Makefile || die 'rm Makefile failed'
+            }
+            src_compile() {
+              tc-export CC
+              emake newns
+            }
+            src_install() {
+              dobin os-prober linux-boot-prober
+              # Note: as no shared libraries are installed, /usr/lib is correct
+              exeinto /usr/lib/os-prober
+              doexe newns
+              insinto /usr/share/os-prober
+              doins common.sh
+              keepdir /var/lib/os-prober
+              local debarch=${ARCH%-*} dir
+              case ${debarch} in
+                amd64) debarch=x86 ;;
+                ppc|ppc64) debarch=powerpc ;;
+              esac
+              for dir in os-probes{,/mounted,/init} linux-boot-probes{,/mounted}; do
+                exeinto /usr/lib/$dir
+                doexe $dir/common/*
+                if [[ -d $dir/$debarch ]]; then
+                  doexe $dir/$debarch/*
+                fi
+                if [[ -d $dir/$debarch/efi ]]; then
+                  exeinto /usr/lib/$dir/efi
+                  doexe $dir/$debarch/efi/*
+                fi
+              done
+              if use amd64 || use x86; then
+                exeinto /usr/lib/os-probes/mounted
+                doexe os-probes/mounted/powerpc/20macosx
+              fi
+              einstalldocs
+            }
+            pkg_postinst() {
+              einfo "If you intend for os-prober to detect versions of Windows installed on"
+              einfo "NTFS-formatted partitions, your system must be capable of reading the"
+              einfo "NTFS filesystem. One way to do this is by installing sys-fs/ntfs3g"
+            }

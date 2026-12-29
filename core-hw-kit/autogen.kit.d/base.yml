@@ -783,3 +783,62 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# app-laptop/hdapsd (macaroni-os/mark-issues#1071)
+#
+# Upstream tracks releases on GitHub (evgeni/hdapsd), latest release 20250908
+# with signed source asset hdapsd-20250908.tar.gz; the .asc sidecar is
+# skipped by the anchored matcher. Legacy files payload carries the OpenRC
+# init/confd scripts from the tree ebuild.
+hdapsd:
+  generator: builtin-github
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: app-laptop
+    github:
+      user: evgeni
+      query: releases
+    assets:
+      - name: '{{ .Values.p }}.tar.gz'
+        matcher: '^hdapsd-[0-9]+\.tar\.gz$'
+
+  packages:
+    - hdapsd:
+        vars:
+          license: GPL-2
+          desc: "IBM ThinkPad Hard Drive Active Protection System (HDAPS) daemon"
+          homepage: "https://github.com/evgeni/hdapsd/"
+          inherit:
+            - linux-info
+            - systemd
+          iuse: libconfig
+          rdepend: |
+            libconfig? ( dev-libs/libconfig )
+          depend: |
+            ${RDEPEND}
+          body: |
+            pkg_setup() {
+              if ! has_version "app-laptop/tp_smapi[hdaps]" ; then
+                CONFIG_CHECK="~SENSORS_HDAPS"
+                ERROR_SENSORS_HDAPS="hdapsd requires app-laptop/tp_smapi[hdaps] or kernel support for CONFIG_SENSORS_HDAPS enabled"
+                linux-info_pkg_setup
+              fi
+            }
+            src_configure() {
+              econf \
+                $(use_enable libconfig) \
+                --with-systemdsystemunitdir="$(systemd_get_systemunitdir)" \
+                --docdir="/usr/share/doc/{{ .Values.pf }}"
+            }
+            src_install() {
+              default
+              newconfd "${FILESDIR}/hdapsd.conf-20141024" hdapsd
+              newinitd "${FILESDIR}/hdapsd.init-20141024" hdapsd
+            }
+            pkg_postinst() {
+              if [[ -z $(ls "${ROOT}"sys/block/*/queue/protect 2>/dev/null) && -z $(ls "${ROOT}"sys/block/*/device/unload_heads 2>/dev/null) ]]; then
+                ewarn "Your kernel does NOT support shock protection."
+              fi
+            }

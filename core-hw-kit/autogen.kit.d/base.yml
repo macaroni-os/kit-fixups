@@ -783,3 +783,56 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+
+# sys-firmware/iwl6000-ucode (macaroni-os/mark-issues#1141)
+#
+# Legacy Intel Wireless WiFi Ultimate-N 6300 and Advanced-N 6000 firmware package.
+# Tree upstream URL http://linuxwireless.org/attachments/en/users/Drivers/iwlwifi/
+# iwlwifi-6000-ucode-9.221.4.1.tgz redirects 301 -> HTTPS then HTTP 404; homepage
+# also 404. Exact tree distfile is served by Macaroni distfiles mirror (HTTP 200,
+# 216806 B, SHA512 matches tree Manifest), so pinned builtin-noop preserving tree
+# version 9.221.4.1 justified (§3.2/§3.66). Asset name matches tree Manifest
+# distfile iwlwifi-6000-ucode-9.221.4.1.tgz. Tree S=${WORKDIR}/${MY_PN}-${PV}
+# where MY_PN="iwlwifi-6000-ucode", so generated S explicit
+# ${WORKDIR}/iwlwifi-6000-ucode-9.221.4.1 matches archive root. Tree has no EAPI
+# line (Portage default EAPI 0) -> generated EAPI 7; KEYWORDS amd64 x86 -> `*`;
+# SLOT 0 default omitted; IUSE empty omitted; DEPEND/RDEPEND empty omitted. Tree
+# Gentoo copyright + CVS `$Header` provenance comments dropped per §3.18. Body
+# src_compile :; and src_install insinto /lib/firmware + doins
+# "${S}/iwlwifi-6000-4.ucode" || die + dodoc README* || die preserved. No files
+# payload or patches. Consumer grep across all kits for sys-firmware/iwl6000-ucode
+# / iwl6000-ucode matches only own ebuild/Manifest; no RDEPEND/DEPEND consumer
+# reference in any kit. Upstream source URL dead but exact distfile served by
+# Macaroni mirror so autogen conversion taken rather than drop proposal.
+iwl6000-ucode:
+  generator: builtin-noop
+  template:
+    engine: helm
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: sys-firmware
+
+  packages:
+    - iwl6000-ucode:
+        assets:
+          - name: 'iwlwifi-6000-ucode-{{ .Values.version }}.tgz'
+            url: 'https://distfiles.macaronios.org/mark-distfiles/distfiles/iwlwifi-6000-ucode-{{ .Values.version }}.tgz'
+        vars:
+          versions:
+            - "9.221.4.1"
+          license: ipw3945
+          desc: Intel (R) Wireless WiFi Ultimate-N 6300 and Advanced-N 6000 ucode
+          homepage: "http://linuxwireless.org/en/users/Drivers/iwlwifi/"
+          s: '${WORKDIR}/iwlwifi-6000-ucode-{{ .Values.version }}'
+          body: |
+            src_compile() { :; }
+
+            src_install() {
+              insinto /lib/firmware
+              doins "${S}/iwlwifi-6000-4.ucode" || die
+
+              dodoc README* || die "dodoc failed"
+            }

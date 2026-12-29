@@ -783,3 +783,53 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# sys-firmware/iwl8000-ucode (macaroni-os/mark-issues#1147)
+#
+# Legacy Intel Wireless 8260/4165 ucode package (tree version 16.242414.0).
+# Upstream wireless.wiki.kernel.org downloads URL is dead (redirects to
+# wireless.docs.kernel.org 404); the exact tree distfile
+# iwlwifi-8000-ucode-16.242414.0.tgz is served by the Macaroni distfiles
+# mirror. Pin version 16.242414.0 with a builtin-noop spec.
+iwl8000_ucode:
+  generator: builtin-noop
+  template:
+    engine: helm
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    category: sys-firmware
+
+  packages:
+    - iwl8000-ucode:
+        assets:
+          - name: 'iwlwifi-8000-ucode-{{ .Values.version }}.tgz'
+            url: 'https://distfiles.macaronios.org/mark-distfiles/distfiles/iwlwifi-8000-ucode-{{ .Values.version }}.tgz'
+        vars:
+          versions:
+            - "16.242414.0"
+          license: ipw3945
+          desc: "Firmware for Intel (R) Wireless 8260 and 4165"
+          homepage: "https://wireless.kernel.org/en/users/Drivers/iwlwifi"
+          inherit:
+            - linux-info
+          s: '${WORKDIR}/iwlwifi-8000-ucode-{{ .Values.version }}'
+          rdepend: |
+            !sys-kernel/linux-firmware[-savedconfig]
+          extra_envs:
+            - 'CONFIG_CHECK="~IWLMVM"'
+            - 'ERROR_IWLMVM="CONFIG_IWLMVM is required to be enabled in /usr/src/linux/.config for the kernel to be able to load the {{ .Values.pn }} firmware"'
+          docs:
+            - README.iwlwifi-8000-ucode
+          body: |
+            pkg_pretend() {
+              if kernel_is lt 4 3 0; then
+                eerror "Your kernel version is ${KV_MAJOR}.${KV_MINOR}.${KV_PATCH}."
+                eerror "This microcode image requires a kernel >= 4.3.0."
+              fi
+            }
+            src_install() {
+              insinto /lib/firmware
+              doins iwlwifi-8000C-16.ucode
+              einstalldocs
+            }

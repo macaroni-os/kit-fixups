@@ -783,3 +783,47 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# sys-libs/libraw1394 (macaroni-os/mark-issues#1110)
+#
+# Upstream publishes source tarballs on the plain kernel.org ieee1394
+# directory listing; builtin-dirlisting parses its <a href> entries for
+# version discovery. Assets are pinned explicitly to the listing's tar.xz.
+libraw1394:
+  generator: builtin-dirlisting
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    category: sys-libs
+    dir:
+      url: 'https://www.kernel.org/pub/linux/libs/ieee1394/'
+      matcher: 'libraw1394-[0-9]+(\.[0-9]+)+\.tar\.xz$'
+    transform:
+      - kind: regex
+        match: '^libraw1394-(.*)\.tar\.xz$'
+        replace: '${1}'
+    assets:
+      - name: '{{ .Values.p }}.tar.xz'
+        url: 'https://mirrors.edge.kernel.org/pub/linux/libs/ieee1394/libraw1394-{{ .Values.version }}.tar.xz'
+
+  packages:
+    - libraw1394:
+        vars:
+          desc: "library that provides direct access to the IEEE 1394 bus"
+          homepage: "https://ieee1394.wiki.kernel.org/"
+          license: LGPL-2.1
+          inherit:
+            - autotools
+          iuse: static-libs
+          depend: |
+            app-arch/xz-utils
+          body: |
+            src_configure() {
+              econf \
+                --enable-shared \
+                $(use_enable static-libs static)
+            }
+            src_install() {
+              default
+              find "${ED}" -name '*.la' -delete || die
+            }

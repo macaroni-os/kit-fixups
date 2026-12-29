@@ -783,3 +783,56 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+
+# sys-firmware/iwl6005-ucode (macaroni-os/mark-issues#1142)
+#
+# Legacy Intel Wireless WiFi Advanced N 6005 firmware package. Tree upstream URL
+# http://intellinuxwireless.org/iwlwifi/downloads/iwlwifi-6000g2a-ucode-18.168.6.1.tgz
+# redirects 301 -> Intel redirector -> wireless wiki -> HTTP 404; homepage also
+# 404. Exact tree distfile is served by Macaroni distfiles mirror (HTTP 200,
+# 326978 B, SHA512/BLAKE2B match tree Manifest), so pinned builtin-noop preserving
+# tree version 18.168.6.1 justified (§3.2/§3.66). Asset name matches tree Manifest
+# distfile iwlwifi-6000g2a-ucode-18.168.6.1.tgz. Tree S=${WORKDIR}/${MY_PN}-${PV}
+# where MY_PN="iwlwifi-6000g2a-ucode", so generated S explicit
+# ${WORKDIR}/iwlwifi-6000g2a-ucode-18.168.6.1 matches archive root. Tree EAPI=0
+# -> generated EAPI 7; SLOT="1" non-default slot preserved; KEYWORDS ~amd64 ~x86
+# -> `*`; IUSE empty omitted; DEPEND/RDEPEND empty omitted. Body src_compile :;
+# and src_install insinto /lib/firmware + doins "${S}/iwlwifi-6000g2a-6.ucode" ||
+# die + dodoc README* || die preserved. No files payload or patches. Consumer grep
+# across all kits for sys-firmware/iwl6005-ucode / iwl6005-ucode matches only own
+# ebuild/Manifest; no RDEPEND/DEPEND consumer reference in any kit. Upstream source
+# URL dead but exact distfile served by Macaroni mirror so autogen conversion taken
+# rather than drop proposal.
+iwl6005-ucode:
+  generator: builtin-noop
+  template:
+    engine: helm
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: sys-firmware
+
+  packages:
+    - iwl6005-ucode:
+        assets:
+          - name: 'iwlwifi-6000g2a-ucode-{{ .Values.version }}.tgz'
+            url: 'https://distfiles.macaronios.org/mark-distfiles/distfiles/iwlwifi-6000g2a-ucode-{{ .Values.version }}.tgz'
+        vars:
+          versions:
+            - "18.168.6.1"
+          license: ipw3945
+          desc: Intel (R) Wireless WiFi Advanced N 6005 ucode
+          homepage: "http://intellinuxwireless.org/?p=iwlwifi"
+          slot: "1"
+          s: '${WORKDIR}/iwlwifi-6000g2a-ucode-{{ .Values.version }}'
+          body: |
+            src_compile() { :; }
+
+            src_install() {
+              insinto /lib/firmware
+              doins "${S}/iwlwifi-6000g2a-6.ucode" || die
+
+              dodoc README* || die "dodoc failed"
+            }

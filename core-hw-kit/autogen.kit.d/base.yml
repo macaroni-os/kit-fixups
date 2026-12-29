@@ -783,3 +783,91 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# sys-libs/libsmbios (macaroni-os/mark-issues#1111)
+#
+# Upstream publishes tags only (no GitHub releases); query tags with semver-only
+# match filters rc/branch tags. GitHub API tarball root dell-libsmbios-<sha7>
+# and simple-github.tmpl's post_src_unpack moves it into ${S}; tag archive root
+# libsmbios-<PV> lacks generated configure, so src_prepare eautoreconf.
+# Tree PYTHON_COMPAT python3_{5,6,7} -> house python3+; test USE/src_test dropped
+# per §3.9; cppunit-tests patch dropped because test-only; python-single-r1 kept.
+libsmbios:
+  generator: builtin-github
+
+  defaults:
+    template: ../../templates/simple-github.tmpl
+    category: sys-libs
+    github:
+      user: dell
+      query: tags
+      match: '^v[0-9]+\.[0-9]+\.[0-9]+$'
+
+  packages:
+    - libsmbios:
+        vars:
+          license: GPL-2 OSL-2.0
+          desc: Provide access to (SM)BIOS information
+          homepage: "http://linux.dell.com/files/libsmbios/"
+          python_compat: python3+
+          inherit:
+            - autotools
+            - flag-o-matic
+            - python-single-r1
+          iuse: "doc graphviz nls python static-libs"
+          required_use: 'python? ( ${PYTHON_REQUIRED_USE} )'
+          rdepend: |
+            dev-libs/libxml2
+            sys-libs/zlib
+            nls? ( virtual/libintl )
+            python? ( ${PYTHON_DEPS} )
+          depend: |
+            ${RDEPEND}
+            virtual/pkgconfig
+            doc? ( app-doc/doxygen )
+            graphviz? ( media-gfx/graphviz )
+            nls? ( sys-devel/gettext )
+          docs:
+            - README.md
+          body: |
+            pkg_setup() {
+              use python && python-single-r1_pkg_setup
+            }
+            src_prepare() {
+              default
+              # Don't build yum-plugin - we don't need it
+              sed '/yum-plugin/d' -i Makefile.am || die
+              eautoreconf
+            }
+            src_configure() {
+              # Remove -O3 for bug #290097
+              replace-flags -O3 -O2
+              local myeconfargs=(
+                $(use_enable doc doxygen)
+                $(use_enable graphviz)
+                $(use_enable nls)
+                $(use_enable python)
+                $(use_enable static-libs static)
+              )
+              econf "${myeconfargs[@]}"
+            }
+            src_install() {
+              emake install DESTDIR="${D}"
+              if use python ; then
+                python_scriptinto /usr/sbin
+                python_doscript "${ED%/}"/usr/sbin/smbios-keyboard-ctl \
+                  "${ED%/}"/usr/sbin/smbios-thermal-ctl \
+                  "${ED%/}"/usr/sbin/smbios-token-ctl \
+                  "${ED%/}"/usr/sbin/smbios-wakeup-ctl \
+                  "${ED%/}"/usr/sbin/smbios-wireless-ctl \
+                  "${ED%/}"/usr/sbin/smbios-lcd-brightness \
+                  "${ED%/}"/usr/sbin/smbios-passwd \
+                  "${ED%/}"/usr/sbin/smbios-sys-info
+              fi
+              insinto /usr/include/
+              doins -r src/include/smbios_c
+              einstalldocs
+              if ! use static-libs ; then
+                find "${ED}" \( -name "*.a" -o -name "*.la" \) -delete || die
+              fi
+            }

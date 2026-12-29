@@ -783,3 +783,86 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+
+# sys-power/iasl (macaroni-os/mark-issues#1098)
+#
+# open-acpica/acpica GitHub releases carry acpica-unix-<date>.tar.gz assets and
+# tags named by date; release names are prose ("ACPICA Release version <date>"),
+# so github.match filters those exact prose names and transform extracts the
+# numeric date PV. Asset matcher selects acpica-unix-<date>.tar.gz from release
+# assets. Tree version 20240927 was fetched via GitHub user-attachments URL;
+# generated latest release 20261217 uses official release asset. Upstream
+# 20261217 tarball root acpica-unix-20261217 matches generated S; docs changed:
+# changes.txt/new_table.txt absent in 20261217, changelogs.md present; readme
+# files still renamed via newdoc. Tree src_prepare strips -Werror and rewrites
+# /usr to EPREFIX in Makefile*; src_configure sets BITS from ARCH; src_compile
+# emake -C generate/unix; src_install emake install + default + docs.
+iasl:
+  generator: builtin-github
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: sys-power
+    github:
+      user: open-acpica
+      repo: acpica
+      query: releases
+      ignore_tags: true
+      match: '^ACPICA Release version [0-9]+$'
+    transform:
+      - kind: regex
+        match: '^ACPICA Release version ([0-9]+)$'
+        replace: '${1}'
+
+  packages:
+    - iasl:
+        assets:
+          - name: 'acpica-unix-{{ .Values.version }}.tar.gz'
+            matcher: 'acpica-unix-[0-9]+\.tar\.gz$'
+        vars:
+          license: iASL
+          desc: Intel ACPI Source Language (ASL) compiler
+          homepage: "https://www.acpica.org/downloads/"
+          inherit:
+            - edos2unix
+            - toolchain-funcs
+          s: '${WORKDIR}/acpica-unix-{{ .Values.version }}'
+          bdepend: |
+            sys-devel/bison
+            sys-devel/flex
+          docs:
+            - changelogs.md
+          body: |
+            src_prepare() {
+              default
+
+              find "${S}" -type f -name 'Makefile*' -print0 | \
+                xargs -0 -I '{}' \
+                sed -r -e 's:-\<Werror\>::g' -e "s:/usr:${EPREFIX}/usr:g" \
+                -i '{}' \
+                || die
+            }
+            src_configure() {
+              tc-export CC
+
+              # BITS is tied to ARCH - please set appropriately if you add new keywords
+              if [[ $ARCH == @(amd64|amd64-fbsd) ]] ; then
+                export BITS=64
+              else
+                export BITS=32
+              fi
+            }
+            src_compile() {
+              emake -C generate/unix BITS="${BITS}"
+            }
+            src_install() {
+              cd generate/unix || die
+              emake install DESTDIR="${D}" BITS=${BITS}
+              cd "${S}" || die
+              einstalldocs
+              newdoc "${S}"/source/compiler/readme.txt compiler-readme.txt
+              newdoc "${S}"/generate/unix/readme.txt unix-readme.txt
+              newdoc "${S}"/generate/lint/readme.txt lint-readme.txt
+            }

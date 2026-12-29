@@ -783,3 +783,34 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# sys-power/acpi (macaroni-os/mark-issues#1112)
+#
+# Upstream is dormant: the latest SourceForge file is acpi-1.7.tar.gz
+# (2013-11-05). SourceForge files-page hrefs end in /download (not usable as
+# a dirlisting basename), and best_release.json is stale at 1.6 while the
+# files listing/RSS publish 1.7. Pin the latest published 1.7 source asset.
+acpi:
+  generator: builtin-noop
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    category: sys-power
+
+  packages:
+    - acpi:
+        revision: 1
+        assets:
+          - name: '{{ .Values.p }}.tar.gz'
+            url: 'https://downloads.sourceforge.net/acpiclient/{{ .Values.p }}.tar.gz'
+        vars:
+          versions:
+            - "1.7"
+          license: GPL-2
+          desc: Displays information about ACPI devices
+          homepage: "https://sourceforge.net/projects/acpiclient/"
+          body: |
+            src_install() {
+              default
+              einstalldocs
+            }

@@ -783,3 +783,54 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# sys-apps/cpuid (macaroni-os/mark-issues#1100)
+#
+# etallen.com cpuid page is HTML listing; builtin-dirlisting parses hrefs as
+# version source. Asset join dir.url + "/" + name 404s; pin assets[].url.
+# Upstream 20260503 includes sys/sysmacros.h; legacy sysmacros patch obsolete.
+# Legacy Makefile patch adapted to 20260503 Makefile (remove CFLAGS+=-g and
+# INSTALL_STRIP=-s). etallen.com serves .src.tar.gz with Content-Encoding: gzip;
+# mark-devkit decompresses it, so the generated Manifest digest is the uncompressed
+# tar (890880 B). Asset name is .src.tar so portage unpack uses tar (not gzip).
+cpuid:
+  generator: builtin-dirlisting
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: sys-apps
+    dir:
+      url: 'https://www.etallen.com/cpuid.html'
+      matcher: 'cpuid-[0-9]+\.src\.tar\.gz$'
+    transform:
+      - kind: regex
+        match: '^cpuid-([0-9]+)\.src\.tar\.gz$'
+        replace: '${1}'
+    assets:
+      - name: 'cpuid-{{ .Values.version }}.src.tar'
+        url: 'https://www.etallen.com/cpuid/cpuid-{{ .Values.version }}.src.tar.gz'
+
+  packages:
+    - cpuid:
+        vars:
+          license: GPL-2
+          desc: Utility to get detailed information about the CPU(s) using the CPUID instruction
+          homepage: "http://www.etallen.com/cpuid.html"
+          inherit:
+            - toolchain-funcs
+          patches:
+            - cpuid-20260503-Makefile.patch
+          docs:
+            - ChangeLog
+          depend: |
+            app-arch/gzip
+            dev-lang/perl
+          body: |
+            src_configure() {
+              tc-export CC
+            }
+            src_install() {
+              emake BUILDROOT="${ED}" install
+              einstalldocs
+            }

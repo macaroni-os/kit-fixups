@@ -783,3 +783,50 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# sys-firmware/iwl1000-ucode (macaroni-os/mark-issues#1133)
+#
+# Legacy Intel WiFi Link 1000BGN ucode package (tree version 39.31.5.1).
+# Upstream intellinuxwireless.org downloads URL is dead (redirects to
+# wireless.docs.kernel.org 404); the exact tree distfile
+# iwlwifi-1000-ucode-39.31.5.1.tgz is served by the Macaroni distfiles
+# mirror. Pin version 39.31.5.1 with a builtin-noop spec.
+iwl1000_ucode:
+  generator: builtin-noop
+  template:
+    engine: helm
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    category: sys-firmware
+
+  packages:
+    - iwl1000-ucode:
+        assets:
+          - name: 'iwlwifi-1000-ucode-{{ .Values.version }}.tgz'
+            url: 'https://distfiles.macaronios.org/mark-distfiles/distfiles/iwlwifi-1000-ucode-{{ .Values.version }}.tgz'
+        vars:
+          versions:
+            - "39.31.5.1"
+          license: ipw3945
+          desc: "Intel (R) Wireless WiFi Link 1000BGN ucode"
+          homepage: "http://intellinuxwireless.org/?p=iwlwifi"
+          inherit:
+            - linux-info
+          s: '${WORKDIR}/iwlwifi-1000-ucode-{{ .Values.version }}'
+          docs:
+            - README.iwlwifi-1000-ucode
+          body: |
+            pkg_pretend() {
+              if kernel_is lt 2 6 39; then
+                ewarn "Your kernel version is ${KV_MAJOR}.${KV_MINOR}.${KV_PATCH}."
+                ewarn "This microcode image requires a kernel >= 2.6.39."
+                ewarn "For kernel versions < 2.6.39, you may unmask and install"
+                ewarn "{{ .Values.category }}/{{ .Values.pn }}-128.50.3.1 instead."
+              fi
+            }
+            src_install() {
+              insinto /lib/firmware
+              doins iwlwifi-1000-5.ucode
+              einstalldocs
+            }

@@ -783,3 +783,51 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# sys-firmware/sof-firmware (macaroni-os/mark-issues#1149)
+#
+# Upstream thesofproject/sof-bin publishes versioned release assets
+# sof-bin-<major.minor.patch>.tar.gz on GitHub releases; builtin-github
+# releases tracks the latest release asset (tree was 2025.01.1).
+sof_firmware:
+  generator: builtin-github
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    category: sys-firmware
+    github:
+      user: thesofproject
+      repo: sof-bin
+      query: releases
+    assets:
+      - name: 'sof-bin-{{ .Values.version }}.tar.gz'
+        matcher: '^sof-bin-[0-9]+\.[0-9]+\.[0-9]+\.tar\.gz$'
+
+  packages:
+    - sof-firmware:
+        vars:
+          desc: "Sound Open Firmware (SOF) binary files"
+          homepage: "https://www.sofproject.org https://github.com/thesofproject/sof https://github.com/thesofproject/sof-bin"
+          license: BSD
+          iuse: tools
+          s: '${WORKDIR}/sof-bin-{{ .Values.version }}'
+          rdepend: |
+            tools? (
+              media-libs/alsa-lib
+              sys-libs/glibc
+            )
+          body: |
+            src_install() {
+              dodir /lib/firmware/intel
+              dodir /usr/bin
+              FW_DEST="${D}/lib/firmware/intel" TOOLS_DEST="${D}/usr/bin" "${S}/install.sh" || die
+              if ! use tools ; then
+                rm -rv "${D}"/usr/bin || die
+              fi
+            }
+            pkg_preinst() {
+              local sofpath="${EROOT}/lib/firmware/intel/sof-ace-tplg"
+              if [[ ! -L "${sofpath}" && -d "${sofpath}" ]] ; then
+                rm -r "${sofpath}" || die
+              fi
+            }

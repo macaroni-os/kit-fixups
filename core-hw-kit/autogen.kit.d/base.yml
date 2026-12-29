@@ -783,3 +783,74 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# sys-libs/libieee1284 (macaroni-os/mark-issues#1109)
+#
+# sourceforge files page HTML folder links are version source; builtin-dirlisting
+# parses hrefs; asset join dir.url + "/" + name 404s; pin assets[].url with
+# download path. Upstream 0.2.11 python bindings use Python2 API (PyString/PyInt/
+# Py_InitModule), incompatible with tree python3.9; tree PYTHON_COMPAT python2_7
+# and REQUIRED_USE python2_7 unmet in profile; python USE dropped, python-single-r1
+# and multilib-minimal dropped (plain build per §3.9). doc USE kept.
+libieee1284:
+  generator: builtin-dirlisting
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    category: sys-libs
+    dir:
+      url: 'https://sourceforge.net/projects/libieee1284/files/libieee1284/'
+      matcher: 'libieee1284/[0-9]+\.[0-9]+\.[0-9]+/$'
+    transform:
+      - kind: regex
+        match: '^([0-9.]+)$'
+        replace: '${1}'
+    assets:
+      - name: 'libieee1284-{{ .Values.version }}.tar.bz2'
+        url: 'https://sourceforge.net/projects/libieee1284/files/libieee1284/{{ .Values.version }}/libieee1284-{{ .Values.version }}.tar.bz2/download'
+
+  packages:
+    - libieee1284:
+        vars:
+          license: GPL-2
+          desc: Library to query devices using IEEE1284
+          homepage: "http://cyberelk.net/tim/software/libieee1284/"
+          iuse: "doc static-libs"
+          depend: |
+            doc? (
+              app-text/docbook-sgml-utils
+              >=app-text/docbook-sgml-dtd-4.1
+              app-text/docbook-dsssl-stylesheets
+              dev-perl/XML-RegExp
+            )
+          docs:
+            - README
+            - README.FreeBSD
+            - README.OpenBSD
+            - README.Solaris
+            - README.win95
+            - README.winNT
+            - README.VC6
+            - TODO
+            - NEWS
+            - ChangeLog
+            - AUTHORS
+            - doc/interface.txt
+            - doc/interface.xml
+          body: |
+            src_configure() {
+              ECONF_SOURCE="${S}" econf \
+                --enable-shared \
+                --without-python \
+                $(use_enable static-libs static)
+            }
+            src_compile() {
+              emake
+            }
+            src_install() {
+              emake DESTDIR="${D}" install
+              einstalldocs
+              if ! use static-libs; then
+                find "${D}" -name '*.la' -delete || die
+              fi
+            }

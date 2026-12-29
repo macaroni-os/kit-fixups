@@ -783,3 +783,41 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+
+# sys-power/pm-quirks (macaroni-os/mark-issues#1117)
+#
+# pm-utils.freedesktop.org releases page is an HTML table listing with relative
+# hrefs pm-quirks-YYYYMMDD.tar.gz; builtin-dirlisting parses href values and
+# path.Base yields filename; transform strips pm-quirks- prefix and .tar.gz
+# suffix to numeric PV. No assets: dirlisting link is dir.url + href and yields
+# exact upstream URL; tarball root is video-quirks/ (not pm-quirks-<PV>/), so
+# tree S="${WORKDIR}" is preserved via s var. Data-only package: doins -r
+# video-quirks into /usr/$(get_libdir)/pm-utils.
+pm-quirks:
+  generator: builtin-dirlisting
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: sys-power
+    dir:
+      url: 'https://pm-utils.freedesktop.org/releases/'
+      matcher: 'pm-quirks-[0-9]+\.tar\.gz$'
+    transform:
+      - kind: regex
+        match: '^pm-quirks-([0-9]+)\.tar\.gz$'
+        replace: '${1}'
+
+  packages:
+    - pm-quirks:
+        vars:
+          license: GPL-2
+          desc: Video Quirks database for pm-utils
+          homepage: "https://pm-utils.freedesktop.org/"
+          s: '${WORKDIR}'
+          body: |
+            src_install() {
+              insinto /usr/$(get_libdir)/pm-utils
+              doins -r video-quirks
+            }

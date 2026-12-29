@@ -783,3 +783,62 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# sys-apps/dmapi (macaroni-os/mark-issues#1090)
+#
+# Upstream oss.sgi.com ftp URLs are dead (connection timeout); the exact tree
+# distfile is still served by the Macaroni distfiles mirror. Upstream has no
+# usable tracking feed, so pin version 2.2.12 revision 1 with the mirror URL
+# and carry the tree headers patch payload.
+dmapi:
+  generator: builtin-noop
+  template:
+    engine: helm
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: sys-apps
+
+  packages:
+    - dmapi:
+        revision: 1
+        assets:
+          - name: '{{ .Values.p }}.tar.gz'
+            url: 'https://distfiles.macaronios.org/mark-distfiles/distfiles/{{ .Values.p }}.tar.gz'
+        vars:
+          versions:
+            - "2.2.12"
+          license: LGPL-2.1
+          desc: "XFS data management API library"
+          homepage: "https://xfs.wiki.kernel.org/"
+          inherit:
+            - usr-ldscript
+          iuse: static-libs
+          rdepend: |
+            sys-fs/xfsprogs
+          depend: |
+            ${RDEPEND}
+          patches:
+            - dmapi-2.2.12-headers.patch
+          body: |
+            src_prepare() {
+              default
+              sed -i \
+                -e "/^PKG_DOC_DIR/s:@pkg_name@:{{ .Values.pf }}:" \
+                include/builddefs.in || die
+            }
+            src_configure() {
+              export OPTIMIZER="${CFLAGS}"
+              export DEBUG=-DNDEBUG
+
+              econf \
+                --libexecdir="/usr/$(get_libdir)" \
+                $(use_enable static-libs static)
+            }
+            src_install() {
+              emake DESTDIR="${D}" install install-dev
+              gen_usr_ldscript -a dm
+              find "${ED}" -name '*.la' -delete || die
+              rm "${ED}"/usr/share/doc/{{ .Values.pf }}/COPYING || die
+            }

@@ -783,3 +783,50 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# net-wireless/bluez-tools (macaroni-os/mark-issues#1085)
+#
+# Upstream is dormant: master head is commit f6532173 (2020-10-25), and the
+# GitHub releases and tags endpoints are both empty, so there is no
+# machine-readable version feed to track. Pin the last master commit archive
+# at the existing 20201025 version; switch to a tracked generator if upstream
+# ever resumes tagging or releasing.
+bluez-tools:
+  generator: builtin-noop
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    category: net-wireless
+
+  packages:
+    - bluez-tools:
+        assets:
+          - name: '{{ .Values.p }}.tar.gz'
+            url: 'https://github.com/khvzak/bluez-tools/archive/{{ .Values.sha }}.tar.gz'
+        vars:
+          versions:
+            - "20201025"
+          sha: f65321736475429316f07ee94ec0deac8e46ec4a
+          license: GPL-2+
+          desc: A set of tools to manage bluetooth devices for linux
+          homepage: "https://github.com/khvzak/bluez-tools"
+          inherit:
+            - autotools
+          docs:
+            - AUTHORS
+            - README
+          rdepend: |
+            dev-libs/dbus-glib
+            dev-libs/glib:2
+            net-wireless/bluez[obex]
+            sys-libs/readline:0
+          depend: '${RDEPEND}'
+          body: |
+            post_src_unpack() {
+              mv "${WORKDIR}"/bluez-tools-{{ .Values.sha }} "${S}" || die
+            }
+            src_prepare() {
+              default
+
+              eautoreconf
+            }

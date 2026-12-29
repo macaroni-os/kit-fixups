@@ -783,3 +783,150 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# sys-apps/smartmontools (macaroni-os/mark-issues#1104)
+#
+# Official release asset smartmontools-<PV>.tar.gz has root smartmontools-<PV>
+# matching the template default unpack and ships pre-generated configure,
+# Makefile.in and autogen.sh at root; the GitHub API tag archive root is
+# smartmontools-smartmontools-<sha7> with sources under smartmontools/ and
+# lacks configure/Makefile.in.
+smartmontools:
+  generator: builtin-github
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: sys-apps
+    github:
+      user: smartmontools
+      query: releases
+    transform:
+      # Release title "Release 7.5" -> 7.5
+      - kind: regex
+        match: '^Release ([0-9.]+)$'
+        replace: '${1}'
+
+  packages:
+    - smartmontools:
+        assets:
+          - name: '{{ .Values.p }}.tar.gz'
+            matcher: 'smartmontools-[0-9]+\.[0-9]+\.tar\.gz$'
+        vars:
+          license: GPL-2
+          desc: Tools to monitor storage systems to provide advanced warning of disk degradation
+          homepage: "https://www.smartmontools.org"
+          inherit:
+            - flag-o-matic
+          iuse: "caps +daemon selinux static +update-drivedb"
+          required_use: "caps? ( daemon )"
+          docs:
+            - AUTHORS
+            - 'ChangeL*'
+            - COPYING
+            - INSTALL
+            - NEWS
+            - README
+            - TODO
+          rdepend: |
+            caps? (
+              static? ( sys-libs/libcap-ng:=[static-libs] )
+              !static? ( sys-libs/libcap-ng:= )
+            )
+            selinux? (
+              sys-libs/libselinux:=
+            )
+            daemon? ( virtual/mailx )
+            selinux? ( sec-policy/selinux-smartmon )
+            update-drivedb? (
+              app-crypt/gnupg
+              || (
+                net-misc/curl
+                net-misc/wget
+                www-client/lynx
+                dev-vcs/subversion
+              )
+            )
+          depend: |
+            caps? (
+              static? ( sys-libs/libcap-ng:=[static-libs] )
+              !static? ( sys-libs/libcap-ng:= )
+            )
+            selinux? (
+              sys-libs/libselinux:=
+            )
+          body: |
+            src_prepare() {
+              default
+              ./autogen.sh || die
+            }
+            src_configure() {
+              use static && append-ldflags -static
+              local myeconfargs=(
+                --with-drivedbdir=/var/db/{{ .Values.pn }}
+                --with-initscriptdir=/etc/init.d
+                --with-systemdenvfile=no
+                $(use_with caps libcap-ng)
+                $(use_with selinux)
+                $(use_with update-drivedb gnupg)
+                $(use_with update-drivedb update-smart-drivedb)
+              )
+              econf "${myeconfargs[@]}"
+            }
+            src_install() {
+              local db_path="/var/db/{{ .Values.pn }}"
+              insopts -m0644 -p
+              if use daemon; then
+                default
+                newinitd "${FILESDIR}"/smartd-r1.rc smartd
+                newconfd "${FILESDIR}"/smartd.confd smartd
+              else
+                dosbin smartctl
+                doman smartctl.8
+                einstalldocs
+              fi
+              if use update-drivedb ; then
+                if ! use daemon; then
+                  dosbin "${S}"/update-smart-drivedb
+                fi
+                exeinto /etc/cron.monthly
+                doexe "${FILESDIR}"/smartmontools-update-drivedb
+              fi
+              if use daemon || use update-drivedb; then
+                keepdir "${db_path}"
+                insinto /usr/share/{{ .Values.pn }}
+                doins "${S}"/drivedb.h
+              fi
+              rm -f "${ED}${db_path}/drivedb.h" || die
+              find "${ED}"/usr/share/doc -type f -exec chmod a-x '{}' \; || die
+            }
+            pkg_postinst() {
+              if use daemon || use update-drivedb; then
+                local initial_db_file="/usr/share/{{ .Values.pn }}/drivedb.h"
+                local db_path="/var/db/{{ .Values.pn }}"
+                if [[ ! -f "${db_path}/drivedb.h" ]] ; then
+                  cp "${initial_db_file}" "${db_path}" || die
+                  einfo "Default drive database which was shipped with this release of {{ .Values.pn }}"
+                  einfo "has been installed to '${db_path}'."
+                else
+                  ewarn "WARNING: There's already a drive database in '${db_path}'!"
+                  ewarn "Because we cannot determine if this database is untouched"
+                  ewarn "or was modified by the user you have to manually update the"
+                  ewarn "drive database:"
+                  ewarn ""
+                  ewarn "a) Replace '${db_path}/drivedb.h' by the database shipped with this"
+                  ewarn "   release which can be found in '${initial_db_file}', i.e."
+                  ewarn ""
+                  ewarn "     cp \"${initial_db_file}\" \"${db_path}\""
+                  ewarn ""
+                  ewarn "b) Run the following command as root:"
+                  ewarn ""
+                  ewarn "     /usr/sbin/update-smart-drivedb"
+                  if ! use update-drivedb ; then
+                    ewarn ""
+                    ewarn "However, 'update-smart-drivedb' requires that you re-emerge {{ .Values.pn }}"
+                    ewarn "with USE='update-drivedb'."
+                  fi
+                fi
+              fi
+            }

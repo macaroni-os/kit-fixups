@@ -783,3 +783,86 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# app-admin/sysstat (macaroni-os/mark-issues#1070)
+#
+# Upstream publishes tags only (no GitHub releases); query tags with a
+# semver-only match filters rc/branch tags. The GitHub API tarball root is
+# sysstat-sysstat-<sha7> and simple-github.tmpl's post_src_unpack moves it
+# into ${S}; tag archive root differs (sysstat-<PV>) but content is equivalent.
+sysstat:
+  generator: builtin-github
+
+  defaults:
+    template: ../../templates/simple-github.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: app-admin
+    github:
+      user: sysstat
+      query: tags
+      match: '^v[0-9]+\.[0-9]+\.[0-9]+$'
+
+  packages:
+    - sysstat:
+        vars:
+          license: GPL-2
+          desc: System performance tools for Linux
+          homepage: "http://pagesperso-orange.fr/sebastien.godard/"
+          inherit:
+            - eutils
+            - flag-o-matic
+            - systemd
+            - toolchain-funcs
+          iuse: "debug nls lm_sensors selinux static"
+          cdepend: |
+            nls? ( virtual/libintl )
+            lm_sensors? ( sys-apps/lm_sensors:= )
+          rdepend: |
+            ${CDEPEND}
+            selinux? ( sec-policy/selinux-sysstat )
+          depend: |
+            ${CDEPEND}
+            nls? ( sys-devel/gettext )
+          body: |
+            src_prepare() {
+              if use nls; then
+                strip-linguas -i nls/
+                local lingua pofile
+                for pofile in nls/*.po; do
+                  lingua=${pofile/nls\/}
+                  lingua=${lingua/.po}
+                  if ! has ${lingua} ${LINGUAS}; then
+                    rm "nls/${lingua}.po" || die
+                  fi
+                done
+              fi
+              default
+            }
+            src_configure() {
+              tc-export AR
+              use static && append-ldflags -static
+              sa_lib_dir=/usr/lib/sa \
+                conf_dir=/etc \
+                econf \
+                  $(use_enable debug debuginfo) \
+                  $(use_enable lm_sensors sensors) \
+                  $(use_enable nls) \
+                  --disable-compress-manpg \
+                  --enable-copy-only \
+                  --enable-documentation \
+                  --enable-automated-sar-reporting \
+                  --with-systemdsystemunitdir=$(systemd_get_systemunitdir)
+            }
+            src_install() {
+              keepdir /var/log/sa
+              emake \
+                CHOWN=true \
+                DESTDIR="${D}" \
+                DOC_DIR=/usr/share/doc/{{ .Values.pf }} \
+                MANGRPARG='' \
+                install
+              dodoc -r contrib/
+              newinitd "${FILESDIR}"/sysstat.init.d sysstat
+              systemd_dounit sysstat.service
+              rm -f "${D}"usr/share/doc/{{ .Values.pf }}/COPYING
+            }

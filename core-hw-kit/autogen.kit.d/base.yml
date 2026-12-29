@@ -783,3 +783,40 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# dev-libs/libmodbus (macaroni-os/mark-issues#1080)
+#
+# Official release asset libmodbus-<PV>.tar.gz has root libmodbus-<PV>
+# matching the template default unpack and ships pre-generated configure and
+# Makefile.in; the tag archive root is libmodbus-<PV> but lacks configure.
+libmodbus:
+  generator: builtin-github
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    category: dev-libs
+    github:
+      user: stephane
+      query: releases
+
+  packages:
+    - libmodbus:
+        assets:
+          - name: '{{ .Values.p }}.tar.gz'
+            matcher: 'libmodbus-[0-9]+\.[0-9]+\.[0-9]+\.tar\.gz$'
+        vars:
+          license: LGPL-3
+          desc: Modbus library which supports RTU communication over a serial line or a TCP link
+          homepage: "https://libmodbus.org/"
+          iuse: "static-libs"
+          body: |
+            src_configure() {
+              econf \
+                --disable-silent-rules \
+                --disable-tests \
+                $(use_enable static-libs static)
+            }
+            src_install() {
+              default
+              use static-libs || rm "${D}"/usr/*/libmodbus.la
+            }

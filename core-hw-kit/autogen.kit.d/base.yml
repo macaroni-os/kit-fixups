@@ -783,3 +783,61 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# sys-apps/setserial (macaroni-os/mark-issues#1103)
+#
+# SourceForge best_release.json reports the latest source file
+# /setserial/2.17/setserial-2.17.tar.gz (2000-02-09) as the only release;
+# the JSON feed is a valid tracked version source for this dormant project.
+# Legacy ftp URLs are replaced by the live SourceForge download URL, and the
+# tree files payload (patches + OpenRC init script) is carried flat.
+setserial:
+  generator: builtin-json
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: sys-apps
+    json:
+      url: 'https://sourceforge.net/projects/setserial/best_release.json'
+      version_filter: '$.release.filename'
+    transform:
+      - kind: regex
+        match: '^/setserial/([^/]+)/setserial-.*\.tar\.gz$'
+        replace: '${1}'
+    assets:
+      - name: '{{ .Values.p }}.tar.gz'
+        url: 'https://downloads.sourceforge.net/setserial/{{ .Values.p }}.tar.gz'
+
+  packages:
+    - setserial:
+        revision: 5
+        vars:
+          desc: "Configure your serial ports with it"
+          homepage: "http://setserial.sourceforge.net/"
+          license: GPL-2
+          inherit:
+            - toolchain-funcs
+          patches:
+            - setserial-2.17-spelling.patch
+            - setserial-2.17-manpage-updates.patch
+            - setserial-2.17-headers.patch
+            - setserial-2.17-build.patch
+            - setserial-2.17-hayes-esp.patch
+            - setserial-2.17-darwin.patch
+          body: |
+            src_compile() {
+              tc-export CC
+              emake "{{ .Values.pn }}"
+            }
+            src_install() {
+              doman "{{ .Values.pn }}.8"
+              into /
+              dobin "{{ .Values.pn }}"
+              insinto /etc
+              doins serial.conf
+              newinitd "${FILESDIR}/serial-2.17-r4" serial
+              einstalldocs
+              docinto txt
+              dodoc Documentation/*
+            }

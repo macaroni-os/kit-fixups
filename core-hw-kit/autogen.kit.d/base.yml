@@ -783,3 +783,29 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# virtual/libusb:1 (macaroni-os/mark-issues#1099)
+#
+# Virtual package: tree ebuild provides a slot 1 virtual for libusb.
+# No upstream version feed exists for a virtual package; pin version 1 with
+# revision 2 matching the tree ebuild (libusb-1-r2).
+virtual_libusb:
+  generator: builtin-noop
+  template:
+    engine: helm
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    category: virtual
+
+  packages:
+    - libusb:
+        revision: 2
+        vars:
+          desc: Virtual for libusb
+          versions:
+            - "1"
+          slot: "1"
+          iuse: udev
+          rdepend: |
+            dev-libs/libusb:1[udev(+)?]

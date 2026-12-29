@@ -783,3 +783,52 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# net-wireless/b43-fwcutter (macaroni-os/mark-issues#1083)
+#
+# bues.ch directory listing is HTML autoindex; builtin-dirlisting parses hrefs
+# as version source. Asset join dir.url + "/" + name 404s; pin assets[].url.
+# Upstream latest 021 uses .tar.xz (older 019 .tar.bz2); matcher .tar.xz selects latest.
+b43-fwcutter:
+  generator: builtin-dirlisting
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    category: net-wireless
+    dir:
+      url: 'https://bues.ch/b43/fwcutter/'
+      matcher: 'b43-fwcutter-[0-9]+\.tar\.xz$'
+    transform:
+      - kind: regex
+        match: '^b43-fwcutter-([0-9]+)\.tar\.xz$'
+        replace: '${1}'
+    assets:
+      - name: 'b43-fwcutter-{{ .Values.version }}.tar.xz'
+        url: 'https://bues.ch/b43/fwcutter/b43-fwcutter-{{ .Values.version }}.tar.xz'
+
+  packages:
+    - b43-fwcutter:
+        vars:
+          license: GPL-2
+          desc: Firmware Tool for Broadcom 43xx based wireless network devices using the mac80211 wireless stack
+          homepage: "https://bues.ch/b43/fwcutter/"
+          inherit:
+            - toolchain-funcs
+          docs:
+            - README
+          body: |
+            src_compile() {
+              MAKEOPTS+=" V=1"
+              emake CC="$(tc-getCC)"
+            }
+            src_install() {
+              dobin b43-fwcutter
+              doman b43-fwcutter.1
+              einstalldocs
+            }
+            pkg_postinst() {
+              echo
+              einfo "Firmware may be downloaded from http://linuxwireless.org."
+              einfo "This version of fwcutter works with all b43 driver versions."
+              echo
+            }

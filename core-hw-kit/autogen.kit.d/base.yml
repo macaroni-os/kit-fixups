@@ -783,3 +783,57 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# sys-apps/fxload (macaroni-os/mark-issues#1069)
+#
+# SourceForge linux-hotplug files page HTML folder links are version source;
+# builtin-dirlisting parses href values and path.Base yields date-style folder
+# names (2008_10_13). Transform collapses underscore-separated date to Gentoo
+# numeric PV (20081013); assets use original_version to reproduce tree distfile
+# fxload-2008_10_13.tar.gz; asset URL pinned because dir.url + "/" + name join
+# 404s. Tree ebuild maps PV 20081013 to source filename fxload-2008_10_13.tar.gz
+# via MY_P; generated S uses original_version for unpack root.
+fxload:
+  generator: builtin-dirlisting
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: sys-apps
+    dir:
+      url: 'https://sourceforge.net/projects/linux-hotplug/files/fxload/'
+      matcher: 'fxload/[0-9]+_[0-9]+_[0-9]+/$'
+    transform:
+      - kind: regex
+        match: '^([0-9]+)_([0-9]+)_([0-9]+)$'
+        replace: '${1}${2}${3}'
+    assets:
+      - name: 'fxload-{{ .Values.original_version }}.tar.gz'
+        url: 'https://sourceforge.net/projects/linux-hotplug/files/fxload/{{ .Values.original_version }}/fxload-{{ .Values.original_version }}.tar.gz/download'
+
+  packages:
+    - fxload:
+        vars:
+          license: GPL-2
+          desc: USB firmware uploader
+          homepage: "http://linux-hotplug.sourceforge.net/"
+          inherit:
+            - toolchain-funcs
+          s: '${WORKDIR}/fxload-{{ .Values.original_version }}'
+          docs:
+            - README.txt
+          body: |
+            src_prepare() {
+              default
+              sed -i \
+                -e 's:$(CC) -o:$(CC) $(LDFLAGS) -o:' \
+                Makefile || die
+            }
+            src_compile() {
+              tc-export CC
+              emake RPM_OPT_FLAGS="${CFLAGS}"
+            }
+            src_install() {
+              emake prefix="${D}" install
+              einstalldocs
+            }

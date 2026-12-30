@@ -783,3 +783,108 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+
+# sys-apps/lshw (macaroni-os/mark-issues#1097)
+#
+# Upstream ezix.org software/files Apache autoindex lists lshw-B.<version>.tar.gz
+# files; builtin-dirlisting parses hrefs. Tree version 02.18b-r1 corresponds to
+# upstream lshw-B.02.18.tar.gz; transform regex maps lshw-B.02.18.tar.gz -> 02.18b
+# and selector '<02.19' keeps 02.18b line (future 02.19.2/02.20 bump separate
+# decision; tree patches are 02.18b). Package revision: 1 preserves tree r1;
+# generated ebuild lshw-02.18b-r1.ebuild. Asset name/S use .Values.pv with
+# replace "b" "" to render lshw-B.02.18.tar.gz / lshw-B.02.18 (matches tree Manifest
+# and archive root). Tree files payload three patches copied flat; PATCHES preserved.
+# Tree EAPI=5, inherit flag-o-matic eutils toolchain-funcs l10n; generated EAPI 7
+# drops eutils, uses default PATCHES/eapply_user instead of epatch, keeps
+# flag-o-matic/toolchain-funcs/l10n and PLOCALES='fr' via extra_envs. Tree
+# MAJ_PV/MIN_PVE/MIN_PV/MY_P vars dropped; S explicit. Tree KEYWORDS legacy ->
+# `*`; EAPI 5 -> 7. Tree src_prepare l10n_find_plocales_changes/sed preserved;
+# src_compile tc-export CC CXX AR PKG_CONFIG/append-ldflags -static/usex sqlite/
+# emake SQLITE all/gui preserved; src_install emake PREFIX/EPREFIX dropped to
+# literal /usr, usex gtk install-gui, dodoc README.md docs/*, gtk newicon/
+# make_desktop_entry preserved. No slot/keywords/eapi vars (defaults 0,*,7); no
+# BDEPEND/CDEPEND/RESTRICT/docs key. Baseline build rc 0 with compiler warnings
+# disclosed (cpuinfo format-truncation, partitions register/int-in-bool-context,
+# volumes enum/int-in-bool-context/format-truncation, usb/osutils/scsi/network/
+# hw/device-tree/dmi warnings); smoke lshw -help rc 0, lshw -version prints
+# unknown rc 0 disclosed.
+lshw:
+  generator: builtin-dirlisting
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: sys-apps
+    dir:
+      url: 'https://www.ezix.org/software/files/'
+      matcher: 'lshw-B\.[0-9.]+\.tar\.gz$'
+    transform:
+      - kind: regex
+        match: '^lshw-B\.([0-9.]+)\.tar\.gz$'
+        replace: '${1}b'
+    assets:
+      - name: 'lshw-B.{{ .Values.pv | replace "b" "" }}.tar.gz'
+        url: 'https://www.ezix.org/software/files/lshw-B.{{ .Values.pv | replace "b" "" }}.tar.gz'
+
+  packages:
+    - lshw:
+        revision: 1
+        selector:
+          - '<02.19'
+        vars:
+          license: GPL-2
+          desc: Hardware Lister
+          homepage: "https://www.ezix.org/project/wiki/HardwareLiSter"
+          inherit:
+            - flag-o-matic
+            - toolchain-funcs
+            - l10n
+          iuse: "gtk sqlite static"
+          required_use: "static? ( !gtk )"
+          rdepend: |
+            gtk? ( x11-libs/gtk+:2 )
+            sqlite? ( dev-db/sqlite:3 )
+            sys-apps/hwids
+          depend: |
+            ${RDEPEND}
+            gtk? ( virtual/pkgconfig )
+            sqlite? ( virtual/pkgconfig )
+          patches:
+            - lshw-02.18b-gentoo.patch
+            - lshw-02.18b-gettext-array.patch
+            - lshw-02.18b-sgx.patch
+          extra_envs:
+            - PLOCALES='fr'
+          s: '${WORKDIR}/lshw-B.{{ .Values.pv | replace "b" "" }}'
+          body: |
+            src_prepare() {
+              default
+
+              l10n_find_plocales_changes "src/po" "" ".po" || die
+              sed -i \
+                -e "/^LANGUAGES =/ s/=.*/= $(l10n_get_locales)/" \
+                src/po/Makefile || die
+              sed -i \
+                -e 's:\<pkg-config\>:${PKG_CONFIG}:' \
+                src/Makefile src/gui/Makefile || die
+            }
+            src_compile() {
+              tc-export CC CXX AR PKG_CONFIG
+              use static && append-ldflags -static
+
+              # Need two sep make statements to avoid parallel build issues. #588174
+              local sqlite=$(usex sqlite 1 0)
+              emake SQLITE=${sqlite} all
+              use gtk && emake SQLITE=${sqlite} gui
+            }
+            src_install() {
+              emake DESTDIR="${D}" PREFIX="/usr" install $(usex gtk 'install-gui' '')
+              dodoc README.md docs/*
+              if use gtk ; then
+                newicon -s scalable src/gui/artwork/logo.svg gtk-lshw.svg
+                make_desktop_entry \
+                  "/usr/sbin/gtk-lshw" \
+                  "${DESCRIPTION}"
+              fi
+            }

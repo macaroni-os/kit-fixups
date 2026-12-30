@@ -3413,7 +3413,9 @@ incus:
           for k in incus incusd lxc-to-incus incus incus-benchmark incus-user ; do
             CGO_ENABLED=1 go build -v -x -tags "libsqlite3" -o bin/ ./cmd/${k}/... || die "Failed to build ${k}"
           done
-          CGO_ENABLED=0 CGO_LDFLAGS="$CGO_LDFLAGS -static" go build -v -x -tags "agent,netgo" -o bin/ ./cmd/incus-agent/... || die "Failed to build incus-agent"
+          # The agent is executed inside the virtual machines: it must be static (no pie)
+          # or it doesn't start on the guests without glibc (for example Alpine).
+          GOFLAGS="-trimpath -mod=vendor" CGO_ENABLED=0 go build -v -x -tags "agent,netgo" -o bin/ ./cmd/incus-agent/... || die "Failed to build incus-agent"
           use nls && emake build-mo
         }
         src_install() {
@@ -3617,7 +3619,9 @@ lxd:
           done
           CGO_ENABLED=1 go build -v -x -tags "libsqlite3" -o bin/ ./lxd/... || die "Failed to build lxd"
 
-          CGO_ENABLED=0 CGO_LDFLAGS="$CGO_LDFLAGS -static" go build -v -x -tags "agent,netgo" -o bin/ ./lxd-agent/... || die "Failed to build lxd-agent"
+          # The agent is executed inside the virtual machines: it must be static (no pie)
+          # or it doesn't start on the guests without glibc (for example Alpine).
+          GOFLAGS="-trimpath -mod=mod" CGO_ENABLED=0 go build -v -x -tags "agent,netgo" -o bin/ ./lxd-agent/... || die "Failed to build lxd-agent"
         }
         src_install() {
           cd ${S}/

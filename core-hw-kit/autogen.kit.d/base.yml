@@ -783,3 +783,131 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+
+# sys-block/gparted (macaroni-os/mark-issues#1106)
+#
+# Upstream GNOME/gparted GitHub tags use GPARTED_<major>_<minor>_<patch> (latest
+# GPARTED_1_8_1; tree ships GPARTED_1_5_0 = version 1.5.0). builtin-github tags
+# match '^GPARTED_[0-9]+_[0-9]+_[0-9]+$' and regex transform to semver; selector
+# '<1.6' keeps tree 1.5.0 line (future 1.6+ bump separate decision; tree ebuild
+# uses gnome3 autotools). Official SourceForge asset pinned to match tree Manifest
+# gparted-1.5.0.tar.gz (HTTP 200, 5416965 B, SHA512 matches tree Manifest);
+# SourceForge URL pattern project/gparted/gparted/gparted-1.5.0/gparted-1.5.0.tar.gz.
+# Template simple.tmpl, default S ${WORKDIR}/${PN}-${PV} matches archive root
+# gparted-1.5.0. Tree EAPI=7, inherit gnome3, DESCRIPTION/HOMEPAGE, LICENSE
+# GPL-2+ FDL-1.2+, SLOT 0, KEYWORDS *, IUSE full tree list, COMMON_DEPEND/
+# RDEPEND conditional deps + util-linux/e2fsprogs, DEPEND COMMON_DEPEND +
+# docbook-xml-dtd/gnome-doc-utils/intltool/gettext/pkgconfig, src_configure
+# gnome3_src_configure flags, src_install gnome3_src_install + policykit/kde
+# desktop/binary logic preserved. No slot/keywords/eapi vars (defaults 0,*,7);
+# no EPREFIX var; no BDEPEND/CDEPEND/REQUIRED_USE/RESTRICT/docs/patches/files
+# payload. Baseline build required USE workaround: autounmask-write proposed
+# gtkmm-3.24.10-r1 X, gtk+-3.24.52 X, cairo-1.18.6 X to satisfy gtkmm RDEPEND
+# gtk+[X=] and gtk+ REQUIRED_USE/cairo dep; seeded package.use entries and
+# disclosed. Dependency install during baseline build disclosed (glibmm, gtkmm,
+# parted, libsigc++, gnome-doc-utils, etc.).
+gparted:
+  generator: builtin-github
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: sys-block
+    github:
+      user: GNOME
+      repo: gparted
+      query: tags
+      match: '^GPARTED_[0-9]+_[0-9]+_[0-9]+$'
+    transform:
+      - kind: regex
+        match: '^GPARTED_([0-9]+)_([0-9]+)_([0-9]+)$'
+        replace: '${1}.${2}.${3}'
+
+  packages:
+    - gparted:
+        selector:
+          - '<1.6'
+        assets:
+          - name: 'gparted-{{ .Values.version }}.tar.gz'
+            url: 'https://downloads.sourceforge.net/project/gparted/gparted/gparted-{{ .Values.version }}/gparted-{{ .Values.version }}.tar.gz'
+        vars:
+          license: GPL-2+ FDL-1.2+
+          desc: Gnome Partition Editor
+          homepage: "https://gparted.org/"
+          inherit:
+            - gnome3
+          iuse: "btrfs cryptsetup dmraid f2fs fat hfs jfs kde mdadm ntfs policykit reiserfs reiser4 udf wayland xfs"
+          rdepend: |
+            !policykit? (
+              kde? ( >=kde-plasma/kde-cli-tools-5.8.6-r1[kdesu] ) )
+            policykit? ( >=sys-auth/polkit-0.102 )
+            >=dev-cpp/glibmm-2.45.40:2
+            >=dev-cpp/gtkmm-3:3.0
+            >=dev-libs/glib-2:2
+            >=sys-block/parted-3.2:=
+            >=dev-libs/libsigc++-2.5.1:2
+            >=sys-apps/util-linux-2.20
+            >=sys-fs/e2fsprogs-1.41
+            btrfs? ( sys-fs/btrfs-progs )
+            cryptsetup? ( sys-fs/cryptsetup )
+            dmraid? (
+              >=sys-fs/lvm2-2.02.45
+              sys-fs/dmraid
+              sys-fs/multipath-tools )
+            f2fs? ( sys-fs/f2fs-tools )
+            fat? (
+              sys-fs/dosfstools
+              sys-fs/mtools )
+            hfs? (
+              sys-fs/diskdev_cmds
+              virtual/udev
+              sys-fs/hfsutils )
+            jfs? ( sys-fs/jfsutils )
+            mdadm? ( sys-fs/mdadm )
+            ntfs? ( >=sys-fs/ntfs3g-2011.4.12[ntfsprogs] )
+            reiserfs? ( sys-fs/reiserfsprogs )
+            reiser4? ( sys-fs/reiser4progs )
+            udf? ( sys-fs/udftools )
+            wayland? ( x11-apps/xhost )
+            xfs? ( sys-fs/xfsprogs sys-fs/xfsdump )
+          depend: |
+            !policykit? (
+              kde? ( >=kde-plasma/kde-cli-tools-5.8.6-r1[kdesu] ) )
+            policykit? ( >=sys-auth/polkit-0.102 )
+            >=dev-cpp/glibmm-2.45.40:2
+            >=dev-cpp/gtkmm-3:3.0
+            >=dev-libs/glib-2:2
+            >=sys-block/parted-3.2:=
+            >=dev-libs/libsigc++-2.5.1:2
+            app-text/docbook-xml-dtd:4.1.2
+            app-text/gnome-doc-utils
+            >=dev-util/intltool-0.36.0
+            sys-devel/gettext
+            virtual/pkgconfig
+          body: |
+            src_configure() {
+              gnome3_src_configure \
+                --enable-doc \
+                --enable-online-resize \
+                $(use_enable wayland xhost-root) \
+                GKSUPROG=kdesu \
+                ac_cv_prog_have_scrollkeeper_update=no
+            }
+            src_install() {
+              gnome3_src_install
+
+              local _ddir="${D}"/usr/share/applications
+              local _bdir="${D}"/usr/bin
+
+              if ! use policykit; then
+                if use kde; then
+                  cp "${_ddir}"/gparted{,-kde}.desktop || die
+                  cp "${_bdir}"/gparted{,-kde} || die
+                  sed -i -e '/Exec/ s:gparted:gparted-kde:' "${_ddir}"/gparted-kde.desktop || die
+                  echo 'OnlyShowIn=KDE;' >> "${_ddir}"/gparted-kde.desktop || die
+                fi
+              else
+                sed -i -e 's:kdesu::' "${_bdir}"/gparted || die
+              fi
+            }

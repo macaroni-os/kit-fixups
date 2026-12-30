@@ -783,3 +783,49 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# sys-firmware/iwl4965-ucode (macaroni-os/mark-issues#1138)
+#
+# Legacy Intel Wireless WiFi Link 4965AGN ucode package (tree version
+# 228.61.2.24, SLOT 1). Upstream linuxwireless.org downloads URL is dead
+# (redirects to wireless.docs.kernel.org 404); the exact tree distfile
+# iwlwifi-4965-ucode-228.61.2.24.tgz is served by the Macaroni distfiles
+# mirror. Pin version 228.61.2.24 and slot 1 with a builtin-noop spec.
+iwl4965_ucode:
+  generator: builtin-noop
+  template:
+    engine: helm
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    category: sys-firmware
+
+  packages:
+    - iwl4965-ucode:
+        assets:
+          - name: 'iwlwifi-4965-ucode-{{ .Values.version }}.tgz'
+            url: 'https://distfiles.macaronios.org/mark-distfiles/distfiles/iwlwifi-4965-ucode-{{ .Values.version }}.tgz'
+        vars:
+          versions:
+            - "228.61.2.24"
+          slot: "1"
+          license: ipw3945
+          desc: "Intel (R) Wireless WiFi Link 4965AGN ucode"
+          homepage: "http://intellinuxwireless.org/?p=iwlwifi"
+          s: '${WORKDIR}/iwlwifi-4965-ucode-{{ .Values.version }}'
+          docs:
+            - README.iwlwifi-4965-ucode
+          body: |
+            src_compile() {
+              true
+            }
+            src_install() {
+              insinto /lib/firmware
+              doins iwlwifi-4965-2.ucode
+              einstalldocs
+            }
+            pkg_postinst() {
+              elog "Due to ucode API change this version of ucode works only with kernels"
+              elog ">=2.6.27. If you need ucode for older versions please install it with"
+              elog "emerge {{ .Values.category }}/{{ .Values.pn }}:0"
+            }

@@ -1,0 +1,46 @@
+https://sourceforge.net/p/lirc/git/merge-requests/39/ (adapted for 0.10.2 call sites)
+
+Use pyyaml safe_load instead of an unsafe loader
+
+Using an unsafe loader on configuration input could lead to arbitrary code
+execution. Upstream 0.10.2 passes an explicit Loader (still an unsafe loader);
+use safe_load at all four call sites instead.
+
+diff --git a/python-pkg/lirc/database.py b/python-pkg/lirc/database.py
+--- a/python-pkg/lirc/database.py
++++ b/python-pkg/lirc/database.py
+@@ -70,7 +70,7 @@
+     '''
+ 
+     with open(os.path.join(configdir, "kernel-drivers.yaml")) as f:
+-        cf = yaml.load(f.read(), Loader = Loader)
++        cf = yaml.safe_load(f.read())
+     drivers = cf['drivers'].copy()
+     for driver in cf['drivers']:
+         if driver == 'default':
+@@ -136,14 +136,14 @@
+             yamlpath = configdir
+         db = {}
+         with open(os.path.join(yamlpath, "confs_by_driver.yaml")) as f:
+-            cf = yaml.load(f.read(), Loader = Loader)
++            cf = yaml.safe_load(f.read())
+         db['lircd_by_driver'] = cf['lircd_by_driver'].copy()
+         db['lircmd_by_driver'] = cf['lircmd_by_driver'].copy()
+ 
+         db['kernel-drivers'] = _load_kerneldrivers(configdir)
+         db['drivers'] = db['kernel-drivers'].copy()
+         with open(os.path.join(yamlpath, "drivers.yaml")) as f:
+-            cf = yaml.load(f.read(), Loader = Loader)
++            cf = yaml.safe_load(f.read())
+         db['drivers'].update(cf['drivers'].copy())
+         for key, d in db['drivers'].items():
+             d['id'] = key
+@@ -162,7 +162,7 @@
+         configs = {}
+         for path in glob.glob(configdir + '/*.conf'):
+             with open(path) as f:
+-                cf = yaml.load(f.read(), Loader = Loader)
++                cf = yaml.safe_load(f.read())
+             configs[cf['config']['id']] = cf['config']
+         db['configs'] = configs
+         self.db = db

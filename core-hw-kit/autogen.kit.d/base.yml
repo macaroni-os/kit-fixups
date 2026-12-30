@@ -783,3 +783,164 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# app-misc/lirc (macaroni-os/mark-issues#1078)
+#
+# Upstream publishes releases on SourceForge; best_release.json reports the
+# latest source tarball, currently 0.10.2 (tree ebuild was 0.10.1-r1). The
+# tree files payload is carried flat: OpenRC/confd scripts, modprobe config
+# and the pyyaml safe_load patch adapted to the 0.10.2 call sites.
+lirc:
+  generator: builtin-json
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: app-misc
+    json:
+      url: 'https://sourceforge.net/projects/lirc/best_release.json'
+      version_filter: '$.release.filename'
+    transform:
+      - kind: regex
+        match: '^/LIRC/[^/]+/lirc-(.*)\.tar\.bz2$'
+        replace: '${1}'
+    assets:
+      - name: '{{ .Values.p }}.tar.bz2'
+        url: 'https://downloads.sourceforge.net/lirc/lirc-{{ .Values.version }}.tar.bz2'
+
+  packages:
+    - lirc:
+        vars:
+          python_compat: python3+
+          desc: "decode and send infra-red signals of many commonly used remote controls"
+          homepage: "http://www.lirc.org/"
+          license: GPL-2+
+          inherit:
+            - autotools
+            - flag-o-matic
+            - linux-info
+            - python-single-r1
+            - systemd
+            - xdg-utils
+          iuse: "audio +devinput doc ftdi gtk inputlirc static-libs systemd +uinput usb X"
+          required_use: |
+            ${PYTHON_REQUIRED_USE}
+            gtk? ( X )
+          rdepend: |
+            ${PYTHON_DEPS}
+            audio? (
+              media-libs/portaudio
+              media-libs/alsa-lib
+            )
+            dev-python/pyyaml[${PYTHON_USEDEP}]
+            ftdi? ( dev-embedded/libftdi:0 )
+            systemd? ( sys-apps/systemd )
+            usb? ( virtual/libusb:0 )
+            X? (
+              x11-libs/libICE
+              x11-libs/libSM
+              x11-libs/libX11
+            )
+            gtk? (
+              x11-libs/vte[introspection]
+              dev-python/pygobject[${PYTHON_USEDEP}]
+            )
+            inputlirc? ( app-misc/inputlircd )
+          depend: |
+            ${PYTHON_DEPS}
+            audio? (
+              media-libs/portaudio
+              media-libs/alsa-lib
+            )
+            dev-python/pyyaml[${PYTHON_USEDEP}]
+            ftdi? ( dev-embedded/libftdi:0 )
+            systemd? ( sys-apps/systemd )
+            usb? ( virtual/libusb:0 )
+            X? (
+              x11-libs/libICE
+              x11-libs/libSM
+              x11-libs/libX11
+            )
+            dev-libs/libxslt
+            dev-python/setuptools[${PYTHON_USEDEP}]
+            doc? ( app-doc/doxygen )
+            sys-apps/kmod
+            sys-kernel/linux-headers
+          patches:
+            - lirc-0.10.2-unsafe-load.patch
+          body: |
+            MAKEOPTS+=" -j1"
+            pkg_setup() {
+              use uinput && CONFIG_CHECK="~INPUT_UINPUT"
+              python-single-r1_pkg_setup
+              linux-info_pkg_setup
+            }
+            src_configure() {
+              xdg_environment_reset
+              econf \
+                --localstatedir="${EPREFIX}/var" \
+                $(use_enable static-libs static) \
+                $(use_enable devinput) \
+                $(use_enable uinput) \
+                $(use_with X x)
+            }
+            src_install() {
+              default
+
+              if use !gtk ; then
+                rm "${ED%/}"/usr/bin/lirc-setup || die
+              fi
+
+              newinitd "${FILESDIR}"/lircd-0.8.6-r2 lircd
+              newinitd "${FILESDIR}"/lircmd-0.9.4a-r2 lircmd
+              newconfd "${FILESDIR}"/lircd.conf.4 lircd
+              newconfd "${FILESDIR}"/lircmd-0.10.0.conf lircmd
+
+              insinto /etc/modprobe.d/
+              newins "${FILESDIR}"/modprobed.lirc lirc.conf
+
+              newinitd "${FILESDIR}"/irexec-initd-0.9.4a-r2 irexec
+              newconfd "${FILESDIR}"/irexec-confd irexec
+
+              keepdir /etc/lirc
+              if [[ -e "${ED%/}"/etc/lirc/lircd.conf ]]; then
+                newdoc "${ED%/}"/etc/lirc/lircd.conf lircd.conf.example
+              fi
+
+              find "${ED}" -name '*.la' -delete || die
+
+              rm -d "${ED%/}"/var/run/lirc || die
+              rm -d "${ED%/}"/var/run || die
+            }
+            pkg_preinst() {
+              local dir="${EROOT%/}/etc/modprobe.d"
+              if [[ -a "${dir}"/lirc && ! -a "${dir}"/lirc.conf ]]; then
+                elog "Renaming ${dir}/lirc to lirc.conf"
+                mv -f "${dir}"/lirc "${dir}"/lirc.conf || die
+              fi
+
+              if [[ -f "${EROOT%/}"/etc/lirc/lircd.conf ]]; then
+                cp "${EROOT%/}"/etc/lirc/lircd.conf "${T}"/lircd.conf || die
+              elif [[ -f "${EROOT%/}"/etc/lircd.conf ]]; then
+                cp "${EROOT%/}"/etc/lircd.conf "${T}"/lircd.conf || die
+                MOVE_OLD_LIRCD_CONF=1
+              elif [[ -f "${ED%/}"/etc/lirc/lircd.conf ]]; then
+                cp "${ED%/}"/etc/lirc/lircd.conf "${T}"/lircd.conf || die
+              fi
+
+              if [[ -e "${ED%/}"/etc/lirc/lircd.conf ]]; then
+                rm -f "${ED%/}"/etc/lirc/lircd.conf || die
+              fi
+            }
+            pkg_postinst() {
+              if [[ -e "${T}"/lircd.conf ]]; then
+                cp "${T}"/lircd.conf "${EROOT%/}"/etc/lirc/lircd.conf || die
+                if [[ "$MOVE_OLD_LIRCD_CONF" = "1" ]]; then
+                  elog "Moved /etc/lircd.conf to /etc/lirc/lircd.conf"
+                  rm -f "${EROOT%/}"/etc/lircd.conf || die
+                fi
+              fi
+
+              einfo "The new default location for lircd.conf is inside of"
+              einfo "${EROOT%/}/etc/lirc/ directory"
+            }

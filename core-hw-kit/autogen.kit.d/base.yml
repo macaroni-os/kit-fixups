@@ -783,3 +783,65 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+
+# sys-firmware/iwl6050-ucode (macaroni-os/mark-issues#1144)
+#
+# Legacy Intel Wireless WiFi Link 6250-AGN firmware package. Tree upstream URL
+# http://intellinuxwireless.org/iwlwifi/downloads/iwlwifi-6050-ucode-41.28.5.1.tgz
+# redirects 301 -> Intel redirector -> wireless wiki -> HTTP 404; homepage also
+# 404. Exact tree distfile is served by Macaroni distfiles mirror (HTTP 200,
+# 223378 B, SHA512/BLAKE2B match tree Manifest), so pinned builtin-noop preserving
+# tree version 41.28.5.1 justified (§3.2/§3.66). Asset name matches tree Manifest
+# distfile iwlwifi-6050-ucode-41.28.5.1.tgz. Tree S=${WORKDIR}/${MY_PN}-${PV}
+# where MY_PN="iwlwifi-6050-ucode", so generated S explicit
+# ${WORKDIR}/iwlwifi-6050-ucode-41.28.5.1 matches archive root. Tree EAPI=0 ->
+# generated EAPI 7; KEYWORDS amd64 x86 -> `*`; SLOT 0 default omitted; IUSE empty
+# omitted; DEPEND/RDEPEND empty omitted. Tree Gentoo copyright comment dropped per
+# §3.18. inherit linux-info preserved; body src_compile :; and src_install insinto
+# /lib/firmware + doins iwlwifi-6050-5.ucode || die + dodoc README* || die +
+# kernel_is lt 2 6 37 ewarn messages preserved. No files payload or patches.
+# Consumer grep across all kits for sys-firmware/iwl6050-ucode / iwl6050-ucode
+# matches only own ebuild/Manifest; no RDEPEND/DEPEND consumer reference in any
+# kit. Upstream source URL dead but exact distfile served by Macaroni mirror so
+# autogen conversion taken rather than drop proposal.
+iwl6050-ucode:
+  generator: builtin-noop
+  template:
+    engine: helm
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: sys-firmware
+
+  packages:
+    - iwl6050-ucode:
+        assets:
+          - name: 'iwlwifi-6050-ucode-{{ .Values.version }}.tgz'
+            url: 'https://distfiles.macaronios.org/mark-distfiles/distfiles/iwlwifi-6050-ucode-{{ .Values.version }}.tgz'
+        vars:
+          versions:
+            - "41.28.5.1"
+          license: ipw3945
+          desc: Intel (R) Wireless WiFi Link 6250-AGN ucode
+          homepage: "http://intellinuxwireless.org/?p=iwlwifi"
+          inherit:
+            - linux-info
+          s: '${WORKDIR}/iwlwifi-6050-ucode-{{ .Values.version }}'
+          body: |
+            src_compile() { :; }
+
+            src_install() {
+              insinto /lib/firmware
+              doins iwlwifi-6050-5.ucode || die
+
+              dodoc README* || die "dodoc failed"
+
+              if kernel_is lt 2 6 37; then
+                ewarn "Your kernel version is ${KV_MAJOR}.${KV_MINOR}.${KV_PATCH}"
+                ewarn "This microcode image requires a kernel >= 2.6.37 or a 2.6.36 "
+                ewarn "kernel using >= genpatches-2.6.36-8 which is included"
+                ewarn "in gentoo-sources >= 2.6.36-r6 or any kernel version >= 2.6.37."
+              fi
+            }

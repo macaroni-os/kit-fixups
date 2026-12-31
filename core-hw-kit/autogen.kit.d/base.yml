@@ -783,3 +783,188 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+
+# sys-firmware/edk2-ovmf (macaroni-os/mark-issues#1121)
+#
+# Prebuilt binary/source hybrid shape (§3.67): tree pins Gentoo dev prebuilt
+# binary tar edk2-ovmf-202105-r1-bin.tar.xz + qemu firmware tar
+# edk2-ovmf-202105-qemu-firmware.tar.xz, plus conditional !binary source assets:
+# edk2-stable202105 archive, openssl submodule archive, brotli submodule archive.
+# Upstream edk2 tags exist (edk2-stable202105) but prebuilt binary asset is
+# Gentoo dev tarball for 202105-r1, not upstream latest source tag, so pinned
+# builtin-noop preserving tree version 202105-r1 justified. Assets use
+# conditional Use fields matching tree SRC_URI: !binary for source/openssl/
+# brotli, binary for prebuilt binary tar, unconditional qemu firmware tar.
+# Asset names match tree Manifest distfiles. S explicit edk2-edk2-stable202105
+# matches archive/binary/qemu tar roots. Tree files payload patch copied into
+# flat autogen.kit.d/edk2-ovmf; PATCHES array + binary eapply_user / non-binary
+# default preserved. PYTHON_COMPAT python3+, PYTHON_REQ_USE sqlite, inherit
+# python-any-r1 readme.gentoo-r1, IUSE +binary, REQUIRED_USE !amd64? ( binary ),
+# conditional DEPEND, RDEPEND empty omitted, DISABLE_AUTOFORMATTING + DOC_CONTENTS
+# block scalar preserved; consumer qemu RDEPEND references edk2-ovmf.
+edk2-ovmf:
+  generator: builtin-noop
+  template:
+    engine: helm
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: sys-firmware
+
+  packages:
+    - edk2-ovmf:
+        assets:
+          - use: '!binary'
+            name: 'edk2-ovmf-202105.tar.gz'
+            url: 'https://github.com/tianocore/edk2/archive/edk2-stable202105.tar.gz'
+          - use: '!binary'
+            name: 'openssl-e2e09d9fba1187f8d6aafaa34d4172f56f1ffb72.tar.gz'
+            url: 'https://github.com/openssl/openssl/archive/e2e09d9fba1187f8d6aafaa34d4172f56f1ffb72.tar.gz'
+          - use: '!binary'
+            name: 'brotli-666c3280cc11dc433c303d79a83d4ffbdd12cc8d.tar.gz'
+            url: 'https://github.com/google/brotli/archive/666c3280cc11dc433c303d79a83d4ffbdd12cc8d.tar.gz'
+          - use: 'binary'
+            name: 'edk2-ovmf-202105-r1-bin.tar.xz'
+            url: 'https://dev.gentoo.org/~tamiko/distfiles/edk2-ovmf-202105-r1-bin.tar.xz'
+          - name: 'edk2-ovmf-202105-qemu-firmware.tar.xz'
+            url: 'https://dev.gentoo.org/~tamiko/distfiles/edk2-ovmf-202105-qemu-firmware.tar.xz'
+        vars:
+          versions:
+            - "202105-r1"
+          python_compat: python3+
+          license: BSD-2 MIT
+          desc: UEFI firmware for 64-bit x86 virtual machines
+          homepage: "https://github.com/tianocore/edk2"
+          inherit:
+            - python-any-r1
+            - readme.gentoo-r1
+          iuse: "+binary"
+          required_use: '!amd64? ( binary )'
+          depend: |
+            !binary? (
+              amd64? (
+                app-emulation/qemu
+                >=dev-lang/nasm-2.0.7
+                >=sys-power/iasl-20160729
+                ${PYTHON_DEPS}
+              )
+            )
+          patches:
+            - edk2-ovmf-202105-werror.patch
+          s: '${WORKDIR}/edk2-edk2-stable202105'
+          extra_envs:
+            - PYTHON_REQ_USE="sqlite"
+            - DISABLE_AUTOFORMATTING=true
+            - |
+              DOC_CONTENTS="This package contains the tianocore edk2 UEFI firmware for 64-bit x86
+              virtual machines. The firmware is located under
+              	/usr/share/edk2-ovmf/OVMF_CODE.fd
+              	/usr/share/edk2-ovmf/OVMF_VARS.fd
+              	/usr/share/edk2-ovmf/OVMF_CODE.secboot.fd
+
+              If USE=binary is enabled, we also install an OVMF variables file (coming from
+              fedora) that contains secureboot default keys
+
+              	/usr/share/edk2-ovmf/OVMF_VARS.secboot.fd
+
+              If you have compiled this package by hand, you need to either populate all
+              necessary EFI variables by hand by booting
+              	/usr/share/edk2-ovmf/UefiShell.(iso|img)
+              or creating OVMF_VARS.secboot.fd by hand:
+              	https://github.com/puiterwijk/qemu-ovmf-secureboot
+
+              The firmware does not support csm (due to no free csm implementation
+              available). If you need a firmware with csm support you have to download
+              one for yourself. Firmware blobs are commonly labeled
+              	OVMF{,_CODE,_VARS}-with-csm.fd
+
+              In order to use the firmware you can run qemu the following way
+
+              	$ qemu-system-x86_64 \
+              		-drive file=/usr/share/edk2-ovmf/OVMF.fd,if=pflash,format=raw,unit=0,readonly=on \
+              		..."
+          body: |
+            pkg_setup() {
+              [[ ${PV} != "999999" ]] && use binary || python-any-r1_pkg_setup
+            }
+            src_prepare() {
+              if use binary; then
+                eapply_user
+              else
+                # Bundled submodules
+                cp -rl "${WORKDIR}/openssl-e2e09d9fba1187f8d6aafaa34d4172f56f1ffb72"/* "CryptoPkg/Library/OpensslLib/openssl/"
+                cp -rl "${WORKDIR}/brotli-666c3280cc11dc433c303d79a83d4ffbdd12cc8d"/* "BaseTools/Source/C/BrotliCompress/brotli/"
+                cp -rl "${WORKDIR}/brotli-666c3280cc11dc433c303d79a83d4ffbdd12cc8d"/* "MdeModulePkg/Library/BrotliCustomDecompressLib/brotli/"
+
+                sed -i -r \
+                  -e "/function SetupPython3/,/\}/{s,\\$\(whereis python3\),${EPYTHON},g}" \
+                  "${S}"/edksetup.sh || die "Fixing for correct Python3 support failed"
+
+                default
+              fi
+            }
+            src_compile() {
+              TARGET_ARCH=X64
+              TARGET_NAME=RELEASE
+              TARGET_TOOLS=GCC49
+
+              BUILD_FLAGS="-D TLS_ENABLE \
+                -D HTTP_BOOT_ENABLE \
+                -D NETWORK_IP6_ENABLE \
+                -D TPM_ENABLE \
+                -D TPM2_ENABLE -D TPM2_CONFIG_ENABLE \
+                -D FD_SIZE_2MB"
+
+              SECUREBOOT_BUILD_FLAGS="${BUILD_FLAGS} \
+                -D SECURE_BOOT_ENABLE \
+                -D SMM_REQUIRE \
+                -D EXCLUDE_SHELL_FROM_FD"
+
+              [[ ${PV} != "999999" ]] && use binary && return
+
+              emake ARCH=${TARGET_ARCH} -C BaseTools
+
+              . ./edksetup.sh
+
+              # Build all EFI firmware blobs:
+
+              mkdir -p ovmf
+
+              ./OvmfPkg/build.sh \
+                -a "${TARGET_ARCH}" -b "${TARGET_NAME}" -t "${TARGET_TOOLS}" \
+                ${BUILD_FLAGS} || die "OvmfPkg/build.sh failed"
+
+              cp Build/OvmfX64/*/FV/OVMF_*.fd ovmf/
+              rm -rf Build/OvmfX64
+
+              ./OvmfPkg/build.sh \
+                -a "${TARGET_ARCH}" -b "${TARGET_NAME}" -t "${TARGET_TOOLS}" \
+                ${SECUREBOOT_BUILD_FLAGS} || die "OvmfPkg/build.sh failed"
+
+              cp Build/OvmfX64/*/FV/OVMF_CODE.fd ovmf/OVMF_CODE.secboot.fd || die "cp failed"
+              cp Build/OvmfX64/*/X64/Shell.efi ovmf/ || die "cp failed"
+              cp Build/OvmfX64/*/X64/EnrollDefaultKeys.efi ovmf || die "cp failed"
+
+              # Build a convenience UefiShell.img:
+
+              mkdir -p iso_image/efi/boot || die "mkdir failed"
+              cp ovmf/Shell.efi iso_image/efi/boot/bootx64.efi || die "cp failed"
+              cp ovmf/EnrollDefaultKeys.efi iso_image || die "cp failed"
+              qemu-img convert --image-opts \
+                driver=vvfat,floppy=on,fat-type=12,label=UEFI_SHELL,dir=iso_image \
+                ovmf/UefiShell.img || die "qemu-img failed"
+            }
+            src_install() {
+              insinto /usr/share/${PN}
+              doins ovmf/*
+
+              insinto /usr/share/qemu/firmware
+              doins qemu/*
+
+              readme.gentoo_create_doc
+            }
+            pkg_postinst() {
+              readme.gentoo_print_elog
+            }

@@ -783,3 +783,168 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# app-pda/libimobiledevice (macaroni-os/mark-issues#1074)
+#
+# Upstream publishes official release assets (libimobiledevice-<PV>.tar.bz2)
+# with pre-generated configure/.tarball-version/install-sh/ltmain.sh; the
+# asset unpack root matches ${P}, so simple.tmpl default unpack is used
+# without post_src_unpack/S override. Upstream 1.4.0 configure requires
+# libtatsu >= 1.0.3, absent from the tree; the helper libtatsu cluster is
+# added alongside. Verified generated 1.4.0 SONAME is
+# libimobiledevice-1.0.so.6 (LIBIMOBILEDEVICE_SO_VERSION=7:0:1; libtool
+# current-age=6), so slot 0/1.0-6 matches SONAME (tree slot preserved).
+libimobiledevice:
+  generator: builtin-github
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: app-pda
+    github:
+      user: libimobiledevice
+      repo: libimobiledevice
+      query: releases
+
+  packages:
+    - libimobiledevice:
+        assets:
+          - name: '{{ .Values.p }}.tar.bz2'
+            matcher: 'libimobiledevice-[0-9]+\.[0-9]+\.[0-9]+\.tar\.bz2$'
+        vars:
+          license: GPL-2+ LGPL-2.1+
+          desc: Support library to communicate with Apple iPhone/iPod Touch devices
+          homepage: "https://www.libimobiledevice.org/"
+          slot: '0/1.0-6'
+          python_compat: python3+
+          inherit:
+            - autotools
+            - python-r1
+          iuse: "doc gnutls python static-libs"
+          required_use: 'python? ( ${PYTHON_REQUIRED_USE} )'
+          rdepend: |
+            app-pda/libplist:=
+            app-pda/libusbmuxd:=
+            app-pda/libimobiledevice-glue:=
+            app-pda/libtatsu:=
+            gnutls? (
+              dev-libs/libgcrypt:0
+              dev-libs/libtasn1
+              net-libs/gnutls
+            )
+            !gnutls? (
+              dev-libs/openssl:0=
+            )
+            python? (
+              ${PYTHON_DEPS}
+              app-pda/libplist[python(-),${PYTHON_USEDEP}]
+            )
+          depend: '${RDEPEND}'
+          bdepend: |
+            virtual/pkgconfig
+            doc? ( app-doc/doxygen )
+            python? ( dev-python/cython[${PYTHON_USEDEP}] )
+          body: |
+            BUILD_DIR="${S}_build"
+            src_prepare() {
+              default
+              echo "{{ .Values.pv }}" > .tarball-version
+              eautoreconf
+            }
+            src_configure() {
+              local ECONF_SOURCE=${S}
+              local myeconfargs=( $(use_enable static-libs static) )
+              use gnutls && myeconfargs+=( --disable-openssl )
+              do_configure() {
+                mkdir -p "${BUILD_DIR}" || die
+                pushd "${BUILD_DIR}" >/dev/null || die
+                econf "${myeconfargs[@]}" "${@}"
+                popd >/dev/null || die
+              }
+              do_configure_python() {
+                local -x PYTHON_LDFLAGS="$(python_get_LIBS)"
+                do_configure "$@"
+              }
+              do_configure --without-cython
+              use python && python_foreach_impl do_configure_python
+            }
+            src_compile() {
+              python_compile() {
+                emake -C "${BUILD_DIR}"/cython \
+                  VPATH="${S}/cython:$1/cython" \
+                  imobiledevice_la_LIBADD="$1/src/libimobiledevice-1.0.la"
+              }
+              emake -C "${BUILD_DIR}"
+              use python && python_foreach_impl python_compile "${BUILD_DIR}"
+              if use doc; then
+                doxygen "${BUILD_DIR}"/doxygen.cfg || die
+              fi
+            }
+            src_install() {
+              python_install() {
+                emake -C "${BUILD_DIR}/cython" install \
+                  DESTDIR="${D}" \
+                  VPATH="${S}/cython:$1/cython"
+              }
+              emake -C "${BUILD_DIR}" install DESTDIR="${D}"
+              use python && python_foreach_impl python_install "${BUILD_DIR}"
+              use doc && dodoc docs/html/*
+              if use python; then
+                insinto /usr/include/${PN}/cython
+                doins cython/imobiledevice.pxd
+              fi
+              find "${D}" -name '*.la' -delete || die
+            }
+
+# app-pda/libtatsu (macaroni-os/mark-issues#1074 helper stack)
+#
+# Upstream 1.4.0 libimobiledevice configure requires libtatsu >= 1.0.3; no
+# app-pda/libtatsu package exists in the tree. Official release asset
+# libtatsu-<PV>.tar.bz2 ships pre-generated configure/.tarball-version; unpack
+# root matches ${P}. libtatsu configure requires libplist >= 2.6.0 (open PR
+# macaroni-os/kit-fixups#754 generates libplist 2.9.1) and libcurl >= 7.0
+# (net-misc/curl in tree). Verified generated SONAME is libtatsu.so.0
+# (LIBTATSU_SO_VERSION=2:0:2; libtool current-age=0, library name libtatsu),
+# so slot 0/0 matches SONAME.
+libtatsu:
+  generator: builtin-github
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: app-pda
+    github:
+      user: libimobiledevice
+      repo: libtatsu
+      query: releases
+
+  packages:
+    - libtatsu:
+        assets:
+          - name: '{{ .Values.p }}.tar.bz2'
+            matcher: 'libtatsu-[0-9]+\.[0-9]+\.[0-9]+\.tar\.bz2$'
+        vars:
+          license: LGPL-2.1
+          desc: "Library handling the communication with Apple's Tatsu Signing Server (TSS)"
+          homepage: "https://github.com/libimobiledevice/libtatsu"
+          slot: '0/0'
+          inherit:
+            - autotools
+          rdepend: |
+            app-pda/libplist:=
+            net-misc/curl
+          depend: '${RDEPEND}'
+          bdepend: |
+            virtual/pkgconfig
+          body: |
+            src_prepare() {
+              default
+            }
+            src_configure() {
+              econf
+            }
+            src_install() {
+              default
+              find "${ED}" -name '*.la' -delete || die
+              einstalldocs
+            }

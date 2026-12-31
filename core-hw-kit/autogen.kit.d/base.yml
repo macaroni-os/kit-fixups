@@ -783,3 +783,118 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# app-admin/hddtemp (macaroni-os/mark-issues#1069)
+#
+# Upstream publishes hddtemp-0.3-beta15 on savannah, the Gentoo db and the
+# Debian diff are served by the Macaroni distfiles mirror (the exact tree
+# Manifest distfiles); there is no newer upstream release than the pinned
+# 0.3_beta15 tree version. Keep the three distfiles as pinned assets and carry
+# the tree files payload flat (db, patches, init/confd/systemd units).
+hddtemp:
+  generator: builtin-noop
+  template:
+    engine: helm
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: app-admin
+
+  packages:
+    - hddtemp:
+        revision: 27
+        assets:
+          - name: 'hddtemp-{{ .Values.my_ver }}.tar.bz2'
+            url: 'https://distfiles.macaronios.org/mark-distfiles/distfiles/hddtemp-{{ .Values.my_ver }}.tar.bz2'
+          - name: 'hddtemp-{{ .Values.db_version }}.db.bz2'
+            url: 'https://distfiles.macaronios.org/mark-distfiles/distfiles/hddtemp-{{ .Values.db_version }}.db.bz2'
+          - name: 'hddtemp_{{ .Values.my_ver }}-{{ .Values.deb_patch }}.diff.gz'
+            url: 'https://distfiles.macaronios.org/mark-distfiles/distfiles/hddtemp_{{ .Values.my_ver }}-{{ .Values.deb_patch }}.diff.gz'
+        vars:
+          versions:
+            - "0.3_beta15"
+          my_ver: "0.3-beta15"
+          s: '${WORKDIR}/hddtemp-{{ .Values.my_ver }}'
+          db_version: "20080531"
+          deb_patch: "53"
+          license: GPL-2
+          desc: "A simple utility to read the temperature of SMART capable hard drives"
+          homepage: "https://savannah.nongnu.org/projects/hddtemp/"
+          inherit:
+            - autotools
+            - systemd
+          iuse: network-cron nls selinux
+          rdepend: |
+            selinux? ( sec-policy/selinux-hddtemp )
+          patches:
+            - hddtemp-0.3_beta15-nls.patch
+            - hddtemp-0.3_beta15-iconv.patch
+            - hddtemp-0.3_beta15-dontwake.patch
+          body: |
+            src_prepare() {
+              eapply "${WORKDIR}/hddtemp_{{ .Values.my_ver }}-{{ .Values.deb_patch }}.diff"
+              default
+              mv "${S}"/configure.{in,ac} || die
+              AT_M4DIR="m4" eautoreconf
+            }
+            src_configure() {
+              local myconf
+
+              myconf="--with-db-path=/usr/share/hddtemp/hddtemp.db"
+              # disabling nls breaks compiling
+              use nls || myconf="--disable-nls ${myconf}"
+              econf ${myconf}
+            }
+            src_install() {
+              default
+
+              insinto /usr/share/hddtemp
+              newins "${WORKDIR}/hddtemp-{{ .Values.db_version }}.db" hddtemp.db
+              doins "${FILESDIR}"/hddgentoo.db
+
+              update_db "${ED}/usr/share/hddtemp/hddgentoo.db" "${ED}/usr/share/hddtemp/hddtemp.db"
+              newconfd "${FILESDIR}"/hddtemp-conf.d {{ .Values.pn }}
+              newinitd "${FILESDIR}"/hddtemp-init {{ .Values.pn }}
+              systemd_newunit "${FILESDIR}"/hddtemp.service-r1 "{{ .Values.pn }}.service"
+              systemd_install_serviced "${FILESDIR}"/hddtemp.service.conf
+
+              if use network-cron; then
+                dosbin "${FILESDIR}"/update-hddtemp.db
+                exeinto /etc/cron.monthly
+                echo -e "#!/bin/sh\n/usr/sbin/update-hddtemp.db" > "${T}"/hddtemp.cron
+                newexe "${T}"/hddtemp.cron update-hddtemp.db
+              fi
+            }
+            pkg_postinst() {
+              elog "In order to update your hddtemp database, run:"
+              elog "  emerge --config ={{ .Values.category }}/{{ .Values.pf }}"
+              if use network-cron; then
+                elog "or /usr/sbin/update-hddtemp.db (network-cron enabled)"
+              fi
+              elog "If hddtemp complains but finds your HDD temperature sensor, use the"
+              elog "--quiet option to suppress the warning."
+            }
+            update_db() {
+              local src=$1
+              local dst=$2
+
+              while read line ; do
+                if [[ -z $(echo "${line}" | sed -re 's/(^#.*|^\w*$)//') ]]; then
+                  echo "${line}" >> "${dst}"
+                fi
+
+                id=$(echo "${line}" | grep -o '"[^"]*"')
+
+                grep "${id}" "${dst}" 2>&1 >/dev/null || echo "${line}" >> "${dst}"
+              done < "${src}"
+            }
+            pkg_config() {
+              cd "${ROOT}"/usr/share/hddtemp || die
+
+              einfo "Trying to download the latest hddtemp.db file"
+              wget http://download.savannah.nongnu.org/releases/hddtemp/hddtemp.db -O hddtemp.db \
+                || die "failed to download hddtemp.db"
+
+              update_db "hddgentoo.db" "hddtemp.db"
+            }

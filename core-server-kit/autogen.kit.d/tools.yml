@@ -5304,7 +5304,7 @@ container_tools:
       opts:
     custom:
       opts:
-        script: scripts/containers-common-storage.sh
+        script: scripts/containers-common-assets.sh
 
   packages:
 
@@ -5463,26 +5463,6 @@ container_tools:
             src_prepare() {
               default
               eautoreconf
-            }
-
-    - containers-shortnames:
-        github:
-          user: containers
-          repo: shortnames
-        vars:
-          desc: Configures default shortnames (aliases) for containers
-          homepage: https://github.com/containers/shortnames
-          license: Apache-2.0
-          body: |
-            src_configure() {
-              :
-            }
-            src_compile() {
-              :
-            }
-            src_install() {
-              insinto /etc/containers/registries.conf.d
-              newins shortnames.conf 000-shortnames.conf
             }
 
     - podman:
@@ -5734,12 +5714,12 @@ container_tools:
           homepage: https://github.com/podman-container-tools/container-libs
           license: Apache-2.0
           rdepend: |
-            app-emulation/containers-shortnames
             app-misc/ca-certificates
           s: '${WORKDIR}'
           body: |
             COMMON_S="${WORKDIR}/container-libs-common-v{{ .Values.pv }}"
             STORAGE_S="${WORKDIR}/container-libs-storage-v{{ .Values.storage_pv }}"
+            SHORTNAMES_S="${WORKDIR}/shortnames-{{ .Values.shortnames_pv }}"
 
             src_compile() {
               :
@@ -5757,6 +5737,9 @@ container_tools:
 
               doins "${FILESDIR}"/registries.conf
               doins "${FILESDIR}"/policy.json
+
+              insinto /etc/containers/registries.conf.d
+              newins "${SHORTNAMES_S}"/shortnames.conf 000-shortnames.conf
 
               keepdir /etc/containers/certs.d
               keepdir /etc/containers/containers.conf.d

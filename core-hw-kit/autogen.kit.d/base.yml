@@ -783,3 +783,58 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# sys-firmware/midisport-firmware (macaroni-os/mark-issues#1148)
+#
+# SourceForge best_release.json reports the latest source file
+# /midisport-firmware/1.2/midisport-firmware-1.2.tar.gz (published
+# 2006-03-06); the JSON feed tracks the latest published file. Legacy
+# sourceforge mirror URL is replaced by the live downloads.sourceforge.net
+# asset URL. Tree configure/rules patches are carried flat in files_dir.
+midisport_firmware:
+  generator: builtin-json
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: sys-firmware
+    json:
+      url: 'https://sourceforge.net/projects/usb-midi-fw/best_release.json'
+      version_filter: '$.release.filename'
+    transform:
+      - kind: regex
+        match: '^/midisport-firmware/([^/]+)/midisport-firmware-.*\.tar\.gz$'
+        replace: '${1}'
+    assets:
+      - name: '{{ .Values.p }}.tar.gz'
+        url: 'https://downloads.sourceforge.net/usb-midi-fw/{{ .Values.p }}.tar.gz'
+
+  packages:
+    - midisport-firmware:
+        vars:
+          desc: "Firmware for M-Audio/Midiman USB MIDI devices"
+          homepage: "http://usb-midi-fw.sourceforge.net"
+          license: Midisport
+          inherit:
+            - autotools
+            - linux-info
+            - udev
+          extra_envs:
+            - 'CONFIG_CHECK="~SND_USB_AUDIO"'
+          rdepend: |
+            sys-apps/fxload
+            virtual/udev
+          depend: |
+            ${RDEPEND}
+            virtual/pkgconfig
+          patches:
+            - midisport-firmware-1.2-configure.patch
+            - midisport-firmware-1.2-rules.patch
+          body: |
+            src_prepare() {
+              default
+              eautoreconf
+            }
+            src_configure() {
+              econf --with-udev="$(get_udevdir)"
+            }

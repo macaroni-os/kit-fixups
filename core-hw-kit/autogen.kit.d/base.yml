@@ -783,3 +783,38 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# sys-firmware/ipw2100-firmware (macaroni-os/mark-issues#1130)
+#
+# Legacy Intel PRO/Wireless 2100 firmware package (tree version 1.3 with
+# SLOT=1.3). Upstream ipw2100.sourceforge.net is the old legacy project site;
+# the exact tree distfile ipw2100-fw-1.3.tgz is served by the Macaroni
+# distfiles mirror (legacy mirror://gentoo replacement). Pin version 1.3 and
+# slot 1.3 with a builtin-noop spec.
+ipw2100_firmware:
+  generator: builtin-noop
+  template:
+    engine: helm
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    category: sys-firmware
+
+  packages:
+    - ipw2100-firmware:
+        assets:
+          - name: 'ipw2100-fw-{{ .Values.version }}.tgz'
+            url: 'https://distfiles.macaronios.org/mark-distfiles/distfiles/ipw2100-fw-{{ .Values.version }}.tgz'
+        vars:
+          versions:
+            - "1.3"
+          slot: "1.3"
+          s: '${WORKDIR}'
+          license: ipw2100-fw
+          desc: "Firmware for the Intel PRO/Wireless 2100 3B miniPCI adapter"
+          homepage: "http://ipw2100.sourceforge.net/"
+          body: |
+            src_install() {
+              insinto /lib/firmware
+              doins ipw2100-{{ .Values.version }}{,-i,-p}.fw
+            }

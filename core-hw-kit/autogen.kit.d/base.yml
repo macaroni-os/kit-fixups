@@ -783,3 +783,38 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# sys-firmware/ivtv-firmware (macaroni-os/mark-issues#1132)
+#
+# Legacy Hauppauge/Conexant firmware package (tree version 20080701-r1).
+# Legacy mirror://gentoo distfile ivtv-firmware-20080701.tar.gz is served by
+# the Macaroni distfiles mirror (exact tree Manifest digest); pin version
+# 20080701 revision 1 with a builtin-noop spec.
+ivtv_firmware:
+  generator: builtin-noop
+  template:
+    engine: helm
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    category: sys-firmware
+
+  packages:
+    - ivtv-firmware:
+        revision: 1
+        assets:
+          - name: '{{ .Values.p }}.tar.gz'
+            url: 'https://distfiles.macaronios.org/mark-distfiles/distfiles/{{ .Values.p }}.tar.gz'
+        vars:
+          versions:
+            - "20080701"
+          s: '${WORKDIR}'
+          license: Hauppauge-Firmware
+          desc: "firmware for Hauppauge PVR-x50 and Conexant 2341x based cards"
+          homepage: "http://www.ivtvdriver.org/index.php/Firmware"
+          body: |
+            src_install() {
+              insinto /lib/firmware
+              doins v4l-cx2341x-*.fw v4l-pvrusb2-*.fw
+              doins *.mpg
+            }

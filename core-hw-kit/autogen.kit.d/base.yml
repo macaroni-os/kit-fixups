@@ -783,3 +783,36 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# sys-firmware/ipw2200-firmware (macaroni-os/mark-issues#1131)
+#
+# Legacy Intel PRO/Wireless 2200BG/2915ABG firmware package (tree version 3.1).
+# Upstream bughost.org legacy URL is no longer the maintained feed; the exact
+# tree distfile ipw2200-fw-3.1.tgz is served by the Macaroni distfiles mirror.
+# Pin version 3.1 with a builtin-noop spec.
+ipw2200_firmware:
+  generator: builtin-noop
+  template:
+    engine: helm
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    category: sys-firmware
+
+  packages:
+    - ipw2200-firmware:
+        assets:
+          - name: 'ipw2200-fw-{{ .Values.version }}.tgz'
+            url: 'https://distfiles.macaronios.org/mark-distfiles/distfiles/ipw2200-fw-{{ .Values.version }}.tgz'
+        vars:
+          versions:
+            - "3.1"
+          s: '${WORKDIR}/ipw2200-fw-{{ .Values.version }}'
+          license: ipw2200-fw
+          desc: "Firmware for the Intel PRO/Wireless 2200BG/2915ABG miniPCI and 2225BG PCI"
+          homepage: "http://ipw2200.sourceforge.net/"
+          body: |
+            src_install() {
+              insinto /lib/firmware
+              doins ipw2200-{bss,ibss,sniffer}.fw
+            }

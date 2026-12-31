@@ -783,3 +783,155 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+
+# sys-firmware/seabios (macaroni-os/mark-issues#1123)
+#
+# seabios.org downloads page is an HTML directory listing with relative hrefs
+# seabios-<semver>.tar.gz; builtin-dirlisting parses href values and path.Base
+# yields filename; transform strips seabios- prefix and .tar.gz suffix to semver
+# PV. Latest seabios tarball 1.17.0 (tree 1.16.3); no assets: dirlisting link is
+# dir.url + href and yields exact upstream URL; root seabios-<PV> matches default
+# S. Tree files payload (README, seabios configs, seavgabios configs) copied into
+# flat autogen.kit.d/seabios; generated body preserves choose_target_chost,
+# pkg_pretend warnings, src_prepare *.hex cleanup, tc-ld-force-bfd, _emake wrapper,
+# src_compile bios/vgabios builds, src_install firmware installs. PYTHON_COMPAT
+# python3+ preserved; DEPEND iasl + PYTHON_DEPS preserved; RDEPEND empty omitted
+# (tree RDEPEND=""); consumer qemu RDEPEND uses seabios[seavgabios].
+seabios:
+  generator: builtin-dirlisting
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: sys-firmware
+    dir:
+      url: 'https://www.seabios.org/downloads/'
+      matcher: 'seabios-[0-9]+\.[0-9]+\.[0-9]+\.tar\.gz$'
+    transform:
+      - kind: regex
+        match: '^seabios-([0-9]+\.[0-9]+\.[0-9]+)\.tar\.gz$'
+        replace: '${1}'
+
+  packages:
+    - seabios:
+        vars:
+          python_compat: python3+
+          license: LGPL-3 GPL-3
+          desc: Open Source implementation of a 16-bit x86 BIOS
+          homepage: "https://www.seabios.org/"
+          inherit:
+            - toolchain-funcs
+            - python-any-r1
+          iuse: "debug +seavgabios"
+          depend: |
+            >=sys-power/iasl-20060912
+            ${PYTHON_DEPS}
+          body: |
+            choose_target_chost() {
+              if [[ -n "${CC}" ]]; then
+                ${CC} -dumpmachine
+                return
+              fi
+
+              if use amd64 || use x86; then
+                # Use the native compiler
+                echo "${CHOST}"
+                return
+              fi
+
+              local i
+              for i in x86_64 i686 i586 i486 i386 ; do
+                i=${i}-pc-linux-gnu
+                type -P ${i}-gcc > /dev/null && echo ${i} && return
+              done
+            }
+
+            pkg_pretend() {
+              ewarn "You have decided to compile your own SeaBIOS. This is not"
+              ewarn "supported by upstream unless you use their recommended"
+              ewarn "toolchain (which you are not)."
+              elog
+              ewarn "If you are intending to use this build with QEMU, realize"
+              ewarn "you will not receive any support if you have compiled your"
+              ewarn "own SeaBIOS. Virtual machines subtly fail based on changes"
+              ewarn "in SeaBIOS."
+              if [[ -z "$(choose_target_chost)" ]]; then
+                elog
+                eerror "Before you can compile ${PN}[-binary], you need to install a x86 cross-compiler"
+                eerror "Run the following commands:"
+                eerror "  emerge crossdev"
+                eerror "  crossdev --stable -t x86_64-pc-linux-gnu"
+                die "cross-compiler is needed"
+              fi
+            }
+
+            src_prepare() {
+              default
+
+              # Ensure precompiled iasl files are never used
+              find "${WORKDIR}" -name '*.hex' -delete || die
+            }
+
+            src_configure() {
+              tc-ld-force-bfd
+
+              if use debug ; then
+                echo "CONFIG_DEBUG_LEVEL=8" >.config
+              fi
+              _emake config
+            }
+
+            _emake() {
+              LANG=C \
+              emake V=1 \
+                CPP="$(tc-getPROG CPP cpp)" \
+                CC="$(tc-getCC)" \
+                LD="$(tc-getLD)" \
+                AR="$(tc-getAR)" \
+                AS="$(tc-getAS)" \
+                OBJCOPY="$(tc-getOBJCOPY)" \
+                RANLIB="$(tc-getRANLIB)" \
+                OBJDUMP="$(tc-getOBJDUMP)" \
+                STRIP="$(tc-getSTRIP)" \
+                HOST_CC="$(tc-getBUILD_CC)" \
+                VERSION="MacaroniOS/${PVR}}" \
+                "$@"
+            }
+
+            src_compile() {
+              local TARGET_CHOST=$(choose_target_chost)
+
+              cp "${FILESDIR}/seabios/config.seabios-256k" .config || die
+              _emake oldnoconfig
+              CHOST="${TARGET_CHOST}" _emake out/bios.bin
+              mv out/bios.bin ../bios-256k.bin || die
+
+              if use seavgabios ; then
+                local config t targets=(
+                  cirrus
+                  isavga
+                  qxl
+                  stdvga
+                  virtio
+                  vmware
+                )
+                for t in "${targets[@]}" ; do
+                  _emake clean distclean
+                  cp "${FILESDIR}/seavgabios/config.vga-${t}" .config || die
+                  _emake oldnoconfig
+                  CHOST="${TARGET_CHOST}" _emake out/vgabios.bin
+                  cp out/vgabios.bin ../vgabios-${t}.bin || die
+                done
+              fi
+            }
+
+            src_install() {
+              insinto /usr/share/seabios
+              doins ../bios-256k.bin
+
+              if use seavgabios ; then
+                insinto /usr/share/seavgabios
+                doins ../vgabios*.bin
+              fi
+            }

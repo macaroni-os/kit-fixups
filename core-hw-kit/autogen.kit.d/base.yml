@@ -783,3 +783,86 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# sys-power/hibernate-script (macaroni-os/mark-issues#1115)
+#
+# Upstream source URL (tuxonice.nigelcunningham.com.au) no longer resolves and
+# the GitLab project has no releases/tags feed; the exact tree source tarball
+# and patches tarball are still served by the Macaroni distfiles mirror. Pin
+# version 2.0 revision 6 and keep both distfiles as pinned assets.
+hibernate_script:
+  generator: builtin-noop
+  template:
+    engine: helm
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    category: sys-power
+
+  packages:
+    - hibernate-script:
+        revision: 6
+        assets:
+          - name: '{{ .Values.p }}.tar.gz'
+            url: 'https://distfiles.macaronios.org/mark-distfiles/distfiles/{{ .Values.p }}.tar.gz'
+          - name: '{{ .Values.p }}-patches-{{ .Values.patch_version }}.tar.bz2'
+            url: 'https://distfiles.macaronios.org/mark-distfiles/distfiles/{{ .Values.p }}-patches-{{ .Values.patch_version }}.tar.bz2'
+        vars:
+          versions:
+            - "2.0"
+          patch_version: "5"
+          desc: "Hibernate script supporting multiple suspend methods"
+          homepage: "https://gitlab.com/nigelcunningham/Hibernate-Script"
+          license: GPL-2
+          iuse: vim-syntax
+          docs:
+            - CHANGELOG
+            - README
+            - SCRIPTLET-API
+          body: |
+            src_prepare() {
+              eapply "${WORKDIR}/2.0"
+              eapply_user
+            }
+            src_install() {
+              BASE_DIR="${D}" \
+                DISTRIBUTION="MacaroniOS" \
+                PREFIX="/usr" \
+                MAN_DIR="${D}/usr/share/man" \
+                "${S}/install.sh" || die "Install failed"
+
+              dosym hibernate /usr/sbin/hibernate-ram
+
+              newinitd init.d/hibernate-cleanup.sh hibernate-cleanup
+
+              keepdir /etc/hibernate/scriptlets.d/
+
+              if use vim-syntax; then
+                insinto /usr/share/vim/vimfiles/syntax
+                doins hibernate.vim
+              fi
+
+              einstalldocs
+
+              insinto /etc/logrotate.d
+              newins "${S}"/logrotate.d-hibernate-script hibernate-script
+              chmod 644 \
+                "${D}/etc/hibernate/"*.conf \
+                "${D}/etc/hibernate/blacklisted-modules" \
+                "${D}/usr/share/hibernate/scriptlets.d/"* \
+                "${D}/usr/share/hibernate/tuxonice-binary-signature.bin" \
+                || die
+            }
+            pkg_postinst() {
+              elog
+              elog "You should run the following command to invalidate suspend"
+              elog "images on a clean boot."
+              elog
+              elog "  # rc-update add hibernate-cleanup boot"
+              elog
+              elog "See /usr/share/doc/{{ .Values.pf }}/README.* for further details."
+              elog
+              elog "Please note that you will need to manually emerge any utilities"
+              elog "(radeontool, vbetool, ...) enabled in the configuration files,"
+              elog "should you wish to use them."
+            }

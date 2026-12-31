@@ -783,3 +783,68 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+
+# sys-firmware/iwl5000-ucode (macaroni-os/mark-issues#1139)
+#
+# Legacy Intel Wireless WiFi Link 5100/5300 firmware package. Tree upstream URL
+# http://linuxwireless.org/attachments/en/users/Drivers/iwlwifi/iwlwifi-5000-ucode-8.83.5.1-1.tgz
+# redirects 301 -> HTTPS then HTTP 404; homepage also 404. Exact tree distfile
+# is served by Macaroni distfiles mirror (HTTP 200, 179503 B, SHA512 matches
+# tree Manifest), so pinned builtin-noop preserving tree version 8.83.5.1-r1
+# justified (§3.2/§3.66). Asset name matches tree Manifest distfile
+# iwlwifi-5000-ucode-8.83.5.1-1.tgz (MY_PV="${PV}-1"). Tree S=${WORKDIR}/MY_PN-PV
+# where MY_PN=iwlwifi-5000-ucode and PV=8.83.5.1, so generated S explicit
+# ${WORKDIR}/iwlwifi-5000-ucode-8.83.5.1 matches archive root. Package revision: 1
+# preserves tree -r1; generated ebuild iwl5000-ucode-8.83.5.1-r1.ebuild. Tree
+# EAPI=5 -> generated EAPI 7; SLOT="2" non-default slot preserved; KEYWORDS
+# amd64 x86 -> `*`; IUSE empty omitted; DEPEND empty omitted. RDEPEND blocker
+# !=${CATEGORY}/${P} -> generated !=sys-firmware/iwl5000-ucode-8.83.5.1 via
+# .Values.version. inherit linux-info preserved; body pkg_pretend kernel_is lt
+# 2 6 38 ewarn messages and src_install insinto /lib/firmware + doins
+# "${S}/iwlwifi-5000-5.ucode" + dodoc README* preserved. Tree Gentoo copyright
+# comment dropped per §3.18. No files payload or patches. Consumer grep across
+# all kits for sys-firmware/iwl5000-ucode / iwl5000-ucode matches only own
+# ebuild/Manifest; no RDEPEND/DEPEND consumer reference in any kit. Upstream
+# source URL dead but exact distfile served by Macaroni mirror so autogen
+# conversion taken rather than drop proposal.
+iwl5000-ucode:
+  generator: builtin-noop
+  template:
+    engine: helm
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: sys-firmware
+
+  packages:
+    - iwl5000-ucode:
+        revision: 1
+        assets:
+          - name: 'iwlwifi-5000-ucode-{{ .Values.pv }}-1.tgz'
+            url: 'https://distfiles.macaronios.org/mark-distfiles/distfiles/iwlwifi-5000-ucode-{{ .Values.pv }}-1.tgz'
+        vars:
+          versions:
+            - "8.83.5.1"
+          license: ipw3945
+          desc: Intel (R) Wireless WiFi Link 5100/5300 ucode
+          homepage: "http://linuxwireless.org/en/users/Drivers/iwlwifi"
+          slot: "2"
+          inherit:
+            - linux-info
+          rdepend: '!=sys-firmware/iwl5000-ucode-{{ .Values.pv }}'
+          s: '${WORKDIR}/iwlwifi-5000-ucode-{{ .Values.pv }}'
+          body: |
+            pkg_pretend() {
+              if kernel_is lt 2 6 38; then
+                ewarn "Your kernel version is ${KV_MAJOR}.${KV_MINOR}.${KV_PATCH}."
+                ewarn "This microcode image requires a kernel >= 2.6.38."
+                ewarn "For kernel versions < 2.6.38, you may install older SLOTS"
+              fi
+            }
+            src_install() {
+              insinto /lib/firmware
+              doins "${S}/iwlwifi-5000-5.ucode"
+              dodoc README*
+            }

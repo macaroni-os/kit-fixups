@@ -783,3 +783,42 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# sys-firmware/iwl6030-ucode (macaroni-os/mark-issues#1143)
+#
+# Legacy Intel Wireless WiFi Advanced N 6030 ucode package (tree version
+# 18.168.6.1, SLOT 1). Upstream intellinuxwireless.org downloads URL is dead
+# (redirects to wireless.docs.kernel.org 404); the exact tree distfile
+# iwlwifi-6000g2b-ucode-18.168.6.1.tgz is served by the Macaroni distfiles
+# mirror. Pin version 18.168.6.1 and slot 1 with a builtin-noop spec.
+iwl6030_ucode:
+  generator: builtin-noop
+  template:
+    engine: helm
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    category: sys-firmware
+
+  packages:
+    - iwl6030-ucode:
+        assets:
+          - name: 'iwlwifi-6000g2b-ucode-{{ .Values.version }}.tgz'
+            url: 'https://distfiles.macaronios.org/mark-distfiles/distfiles/iwlwifi-6000g2b-ucode-{{ .Values.version }}.tgz'
+        vars:
+          versions:
+            - "18.168.6.1"
+          slot: "1"
+          license: ipw3945
+          desc: "Intel (R) Wireless WiFi Advanced N 6030 ucode"
+          homepage: "http://intellinuxwireless.org/?p=iwlwifi"
+          s: '${WORKDIR}/iwlwifi-6000g2b-ucode-{{ .Values.version }}'
+          docs:
+            - README.iwlwifi-6000g2b-ucode
+          body: |
+            src_compile() { :; }
+            src_install() {
+              insinto /lib/firmware
+              doins "${S}/iwlwifi-6000g2b-6.ucode"
+              einstalldocs
+            }

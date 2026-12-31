@@ -783,3 +783,54 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# sys-firmware/iwl3160-7260-bt-ucode (macaroni-os/mark-issues#1135)
+#
+# Legacy Intel Wireless 3160/7260/7265 Bluetooth firmware package. Tree SRC_URI
+# mirror://gentoo/${P}.tgz; exact tree distfile is served by Macaroni distfiles
+# mirror (HTTP 200, 78372 B, SHA512 matches tree Manifest), so pinned
+# builtin-noop preserving tree version 37.8.10_p2 justified (§3.2/§3.66).
+# Archive root is intel/, tree S=${WORKDIR}, so generated S explicit ${WORKDIR}.
+# Consumer usage: iwl3160-ucode and iwl7260-ucode RDEPEND bluetooth? (
+# sys-firmware/iwl3160-7260-bt-ucode ), so package is needed by consumers.
+# Upstream homepage wireless.kernel.org redirects to wireless wiki/docs then
+# 404; Gentoo distfiles URL 404; Macaroni mirror serves exact asset, so autogen
+# conversion taken rather than drop proposal.
+iwl3160-7260-bt-ucode:
+  generator: builtin-noop
+  template:
+    engine: helm
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: sys-firmware
+
+  packages:
+    - iwl3160-7260-bt-ucode:
+        assets:
+          - name: 'iwl3160-7260-bt-ucode-{{ .Values.version }}.tgz'
+            url: 'https://distfiles.macaronios.org/mark-distfiles/distfiles/iwl3160-7260-bt-ucode-{{ .Values.version }}.tgz'
+        vars:
+          versions:
+            - "37.8.10_p2"
+          license: ipw3945
+          desc: "Firmware for Intel (R) Wireless 3160, 7260, 7265 Bluetooth"
+          homepage: "https://wireless.kernel.org/en/users/Drivers/iwlwifi"
+          inherit:
+            - linux-info
+          rdepend: '!sys-kernel/linux-firmware[-savedconfig]'
+          s: '${WORKDIR}'
+          body: |
+            CONFIG_CHECK="~IWLMVM"
+            ERROR_IWLMVM="CONFIG_IWLMVM is required to be enabled in /usr/src/linux/.config for the kernel to be able to load the Intel (R) Wireless 3160, 7260, 7265 firmware"
+            pkg_pretend() {
+              if kernel_is lt 3 10 0; then
+                ewarn "Your kernel version is ${KV_MAJOR}.${KV_MINOR}.${KV_PATCH}."
+                ewarn "This microcode image requires a kernel >= 3.10.0."
+              fi
+            }
+            src_install() {
+              insinto /lib/firmware
+              doins -r "${S}/intel"
+            }

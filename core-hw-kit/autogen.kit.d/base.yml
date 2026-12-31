@@ -783,3 +783,120 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+
+# sys-libs/freeipmi (macaroni-os/mark-issues#1108)
+#
+# Upstream GNU FTP listing https://ftp.gnu.org/gnu/freeipmi/ is an Apache autoindex
+# with versioned freeipmi-<version>.tar.gz files; builtin-dirlisting parses hrefs
+# and selects latest 1.6.20 (tree ships 1.6.3). Assets pinned explicitly to match
+# GNU FTP URL and tree Manifest distfile freeipmi-1.6.3.tar.gz; generated version
+# bumps to 1.6.20 (disclosed). Tree files payload five initd/confd/icinga files
+# copied into flat autogen.kit.d/freeipmi; no patches. Tree EAPI=7, AT_M4DIR="config"
+# preserved via extra_envs, DESCRIPTION/HOMEPAGE, LICENSE GPL-3, SLOT 0, KEYWORDS
+# ~amd64 ~hppa ~x86 -> `*`, IUSE debug nagios, RDEPEND libgcrypt + nagios conditional,
+# DEPEND RDEPEND + virtual/os-headers, src_configure econf flags (EPREFIX dropped
+# per §3.27; --localstatedir=/var literal), src_test :;, src_install default + move
+# ipmi commands to /usr/bin + nagios plugin + dodoc + keepdir + initd/confd + .la
+# cleanup preserved. Tree MY_P="${P/_/.}" and beta ALPHA conditional dropped because
+# latest 1.6.20 is non-beta and S explicit ${WORKDIR}/freeipmi-1.6.20 matches archive
+# root. No slot/keywords/eapi vars (defaults 0,*,7); no BDEPEND/CDEPEND/REQUIRED_USE/
+# RESTRICT/docs key. Baseline tree build rc 0 with QA notices disclosed (runtime /var
+# paths, severe implicit declaration warning ipmi-sensors-oem-intel.c:98, empty dir
+# /var/cache/ipmiseld); compiler warnings fi_hostlist/hostlist pointer-compare and
+# libtool install warnings disclosed.
+freeipmi:
+  generator: builtin-dirlisting
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: sys-libs
+    dir:
+      url: 'https://ftp.gnu.org/gnu/freeipmi/'
+      matcher: 'freeipmi-[0-9.]+\.tar\.gz$'
+    transform:
+      - kind: regex
+        match: '^freeipmi-(.*)\.tar\.gz$'
+        replace: '${1}'
+    assets:
+      - name: 'freeipmi-{{ .Values.version }}.tar.gz'
+        url: 'https://ftp.gnu.org/gnu/freeipmi/freeipmi-{{ .Values.version }}.tar.gz'
+
+  packages:
+    - freeipmi:
+        vars:
+          license: GPL-3
+          desc: Provides Remote-Console and System Management Software as per IPMI v1.5/2.0
+          homepage: "https://www.gnu.org/software/freeipmi/"
+          iuse: "debug nagios"
+          rdepend: |
+            dev-libs/libgcrypt:0=
+            nagios? (
+              || ( net-analyzer/icinga net-analyzer/nagios )
+              dev-lang/perl
+            )
+          depend: |
+            ${RDEPEND}
+            virtual/os-headers
+          extra_envs:
+            - AT_M4DIR="config"
+          s: '${WORKDIR}/freeipmi-{{ .Values.version }}'
+          body: |
+            src_configure() {
+              local myeconfargs=(
+                $(use_enable debug)
+                --disable-static
+                --disable-init-scripts
+                --localstatedir=/var
+              )
+              econf "${myeconfargs[@]}"
+            }
+            src_test() { :; }
+            src_install() {
+              default
+
+              # freeipmi by defaults install _all_ commands to /usr/sbin, but
+              # quite a few can be run remotely as standard user, so move them
+              # in /usr/bin afterwards.
+              dodir /usr/bin
+              for file in ipmi{detect,ping,power,console}; do
+                mv "${ED}"/usr/{s,}bin/${file} || die
+
+                # The default install symlinks these commands to add a dash
+                # after the ipmi prefix; we repeat those after move for
+                # consistency.
+                rm "${ED}"/usr/sbin/${file/ipmi/ipmi-}
+                dosym ${file} /usr/bin/${file/ipmi/ipmi-}
+              done
+
+              # Install the nagios plugin in its proper place, if desired
+              if use nagios; then
+                dodir /usr/$(get_libdir)/nagios/plugins
+                mv "${ED}"/usr/share/doc/${PF}/contrib/nagios/nagios_ipmi_sensors.pl \
+                  "${ED}"/usr/$(get_libdir)/nagios/plugins/ || die
+                fperms 0755 /usr/$(get_libdir)/nagios/plugins/nagios_ipmi_sensors.pl
+
+                insinto /etc/icinga/conf.d
+                newins "${FILESDIR}"/freeipmi.icinga freeipmi-command.cfg
+              fi
+
+              dodoc AUTHORS ChangeLog* DISCLAIMER* NEWS README* TODO doc/*.txt
+
+              keepdir \
+                /var/cache/ipmimonitoringsdrcache \
+                /var/lib/freeipmi \
+                /var/log/ipmiconsole
+
+              # starting from version 1.2.0 the two daemons are similar enough
+              newinitd "${FILESDIR}"/bmc-watchdog.initd.4 ipmidetectd
+              newconfd "${FILESDIR}"/ipmidetectd.confd ipmidetectd
+
+              newinitd "${FILESDIR}"/bmc-watchdog.initd.4 bmc-watchdog
+              newconfd "${FILESDIR}"/bmc-watchdog.confd bmc-watchdog
+
+              newinitd "${FILESDIR}"/bmc-watchdog.initd.4 ipmiseld
+              newconfd "${FILESDIR}"/ipmiseld.confd ipmiseld
+
+              find "${ED}" -name "*.la" -delete || die
+            }

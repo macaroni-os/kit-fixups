@@ -783,3 +783,43 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# sys-firmware/zd1201-firmware (macaroni-os/mark-issues#1151)
+#
+# SourceForge best_release.json reports the latest firmware file
+# "/(NEW) zd1201 driver/zd1201. Version 0.14/zd1201-0.14-fw.tar.gz"
+# (published 2005-01-31); the JSON feed tracks the latest published file.
+# Legacy sourceforge mirror URL is replaced by the live downloads URL.
+zd1201_firmware:
+  generator: builtin-json
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    category: sys-firmware
+    json:
+      url: 'https://sourceforge.net/projects/linux-lc100020/best_release.json'
+      version_filter: '$.release.filename'
+    transform:
+      - kind: regex
+        match: '^.*Version ([0-9.]+)/zd1201-.*-fw\.tar\.gz$'
+        replace: '${1}'
+    assets:
+      - name: 'zd1201-{{ .Values.version }}-fw.tar.gz'
+        url: 'https://downloads.sourceforge.net/linux-lc100020/zd1201-{{ .Values.version }}-fw.tar.gz'
+
+  packages:
+    - zd1201-firmware:
+        vars:
+          desc: "Firmware for ZyDAS 1201 based USB 802.11b Network WiFi devices"
+          homepage: "http://linux-lc100020.sourceforge.net/"
+          license: "|| ( GPL-3 MPL-1.1 )"
+          s: '${WORKDIR}/zd1201-{{ .Values.version }}-fw'
+          docs:
+            - README
+          body: |
+            src_compile() { :; }
+            src_install() {
+              insinto /lib/firmware
+              doins zd1201{,-ap}.fw
+              einstalldocs
+            }

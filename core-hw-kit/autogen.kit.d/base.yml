@@ -783,3 +783,55 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+
+# sys-firmware/iwl2000-ucode (macaroni-os/mark-issues#1134)
+#
+# Legacy Intel Centrino Wireless-N 2200 firmware package. Tree upstream URL
+# http://linuxwireless.org/attachments/en/users/Drivers/iwlwifi/iwlwifi-2000-ucode-18.168.6.1.tgz
+# redirects 301 -> HTTPS then HTTP 404; homepage also 404. Exact tree distfile
+# is served by Macaroni distfiles mirror (HTTP 200, 341558 B, SHA512 matches
+# tree Manifest), so pinned builtin-noop preserving tree version 18.168.6.1
+# justified (§3.2/§3.66). Asset name matches tree Manifest distfile
+# iwlwifi-2000-ucode-18.168.6.1.tgz. Tree S=${WORKDIR}/${MY_PN}-${PV} where
+# MY_PN=${PN/iwl/iwlwifi-} = iwlwifi-2000-ucode, so generated S explicit
+# ${WORKDIR}/iwlwifi-2000-ucode-18.168.6.1 matches archive root. Tree has no
+# EAPI line (Portage default EAPI 0) -> generated EAPI 7; KEYWORDS ~amd64 ~x86
+# -> `*`; SLOT 0 default omitted; IUSE empty omitted; DEPEND/RDEPEND empty
+# omitted. Body src_compile :; and src_install insinto /lib/firmware +
+# doins iwlwifi-2000-6.ucode + dodoc README* preserved. No files payload or
+# patches. Consumer grep across all kits for sys-firmware/iwl2000-ucode /
+# iwl2000-ucode matches only own ebuild/Manifest; no RDEPEND/DEPEND consumer
+# reference in any kit. Upstream source URL dead but exact distfile served by
+# Macaroni mirror so autogen conversion taken rather than drop proposal.
+iwl2000-ucode:
+  generator: builtin-noop
+  template:
+    engine: helm
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: sys-firmware
+
+  packages:
+    - iwl2000-ucode:
+        assets:
+          - name: 'iwlwifi-2000-ucode-{{ .Values.version }}.tgz'
+            url: 'https://distfiles.macaronios.org/mark-distfiles/distfiles/iwlwifi-2000-ucode-{{ .Values.version }}.tgz'
+        vars:
+          versions:
+            - "18.168.6.1"
+          license: ipw3945
+          desc: Intel (R) Centrino (R) Wireless-N 2200 ucode
+          homepage: "http://linuxwireless.org/en/users/Drivers/iwlwifi"
+          s: '${WORKDIR}/iwlwifi-2000-ucode-{{ .Values.version }}'
+          body: |
+            src_compile() { :; }
+
+            src_install() {
+              insinto /lib/firmware
+              doins iwlwifi-2000-6.ucode
+
+              dodoc README*
+            }

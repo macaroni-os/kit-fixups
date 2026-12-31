@@ -783,3 +783,87 @@ dmidecode:
                 LDFLAGS="${LDFLAGS}" \
                 CC="$(tc-getCC)"
             }
+
+# sys-apps/usb_modeswitch (macaroni-os/mark-issues#1105)
+#
+# Upstream download page lists the current main tarball (2.6.3) and the
+# separately dated data tarball (20261111; tree used 20170806). The main
+# version is tracked from the page with builtin-dirlisting and explicit asset
+# URLs; the independent data version is pinned in vars.
+usb_modeswitch:
+  generator: builtin-dirlisting
+
+  defaults:
+    template: ../../templates/simple.tmpl
+    files_dir: "{{ .Values.pn }}"
+    category: sys-apps
+    dir:
+      url: 'https://www.draisberghof.de/usb_modeswitch/'
+      matcher: 'usb-modeswitch-[0-9][0-9.]*\.tar\.bz2$'
+    transform:
+      - kind: regex
+        match: '^usb-modeswitch-(.*)\.tar\.bz2$'
+        replace: '${1}'
+    assets:
+      - name: 'usb-modeswitch-{{ .Values.version }}.tar.bz2'
+        url: 'https://www.draisberghof.de/usb_modeswitch/usb-modeswitch-{{ .Values.version }}.tar.bz2'
+      - name: 'usb-modeswitch-data-{{ .Values.data_ver }}.tar.bz2'
+        url: 'https://www.draisberghof.de/usb_modeswitch/usb-modeswitch-data-{{ .Values.data_ver }}.tar.bz2'
+
+  packages:
+    - usb_modeswitch:
+        vars:
+          data_ver: "20261111"
+          desc: "A tool for controlling 'flip flop' (multiple devices) USB gear like UMTS sticks"
+          homepage: "http://www.draisberghof.de/usb_modeswitch/ http://www.draisberghof.de/usb_modeswitch/device_reference.txt"
+          license: GPL-2
+          inherit:
+            - linux-info
+            - systemd
+            - toolchain-funcs
+            - udev
+          iuse: jimtcl
+          rdepend: |
+            virtual/udev
+            virtual/libusb:1
+            jimtcl? ( dev-lang/jimtcl )
+            !jimtcl? ( dev-lang/tcl:0 )
+          depend: |
+            virtual/udev
+            virtual/libusb:1
+            virtual/pkgconfig
+          s: '${WORKDIR}/usb-modeswitch-{{ .Values.version }}'
+          patches:
+            - usb_modeswitch.sh-tmpdir.patch
+          extra_envs:
+            - 'CONFIG_CHECK="~USB_SERIAL"'
+          body: |
+            src_prepare() {
+              sed -i -e '/install.*BIN/s:-s::' Makefile || die
+              default
+            }
+            src_compile() {
+              emake CC="$(tc-getCC)"
+            }
+            src_install() {
+              emake \
+                DESTDIR="${D}" \
+                SYSDIR="${D}/$(systemd_get_systemunitdir)" \
+                UDEVDIR="${D}/$(get_udevdir)" \
+                $(usex jimtcl install-shared install)
+
+              # Even if we set SYSDIR above, the Makefile is causing automagic detection of `systemctl` binary,
+              # which is why we need to force the .service file to be installed:
+              systemd_dounit ${PN}@.service
+
+              dodoc ChangeLog README
+
+              pushd ../usb-modeswitch-data-{{ .Values.data_ver }} >/dev/null
+              emake \
+                DESTDIR="${D}" \
+                RULESDIR="${D}/$(get_udevdir)/rules.d" \
+                files-install db-install
+              docinto data
+              dodoc ChangeLog README
+              popd >/dev/null
+            }

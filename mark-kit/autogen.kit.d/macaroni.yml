@@ -331,3 +331,376 @@ mottainaici:
           enable_compression: true
           homepage: https://github.com/MottainaiCI/lxd-compose
           desc: Deploy a complex environment to an LXD Cluster or LXD standalone installation
+
+mottainai_pawaanpu:
+  generator: builtin-github
+  template:
+    engine: helm
+
+  defaults:
+    category: dev-util
+    template: ../../templates/simple-github.tmpl
+    tarball: 'mottainai-pawaanpu-{{ .Values.pv }}{{ if .Values.sha }}-{{ substr 0 7 .Values.sha }}{{ end }}.tar.gz'
+    github:
+      user: MottainaiCI
+      repo: mottainai-pawaanpu
+      query: releases
+    vars:
+      homepage: https://github.com/MottainaiCI/mottainai-pawaanpu
+      license: GPL-3
+      inherit:
+        - go-module
+      bdepend: |
+        >=dev-lang/go-{{ .Values.go_minver }}
+  packages:
+    - mottainai-pawaanpu:
+        vars:
+          desc: Mottainai Pawaanpu daemon to run commands on virtual machines, containers and hosts
+          inherit:
+            - go-module
+            - systemd
+            - user
+          iuse: systemd
+          body: |
+            pkg_setup() {
+              enewgroup mottainai-pawaanpu
+              enewuser mottainai-pawaanpu -1 -1 /dev/null mottainai-pawaanpu
+            }
+            src_compile() {
+              local ns="github.com/MottainaiCI/mottainai-pawaanpu/internal/version"
+              local custom_ldflags=(
+                "-X \"${ns}.BuildTime=$(date -u '+%Y-%m-%d %H:%M:%S %Z')\""
+                "-X ${ns}.BuildCommit={{ .Values.sha }}"
+                "-X ${ns}.BuildGoVersion=$(go env GOVERSION)"
+              )
+
+              pushd "{{ .Values.moddir | default "." }}" >/dev/null || die
+              CGO_ENABLED=0 go build \
+                -ldflags "${custom_ldflags[*]}" \
+                -o "${S}"/{{ .Values.pn }} -v -x -mod=vendor ./cmd/{{ .Values.pn }} || die
+              popd >/dev/null || die
+            }
+
+            src_install() {
+              dobin {{ .Values.pn }}
+              dodoc README.md
+
+              insinto /etc/mottainai-pawaanpu
+              newins configs/{{ .Values.pn }}.yml config.yml.example
+              keepdir /etc/mottainai-pawaanpu/profiles
+              diropts -m0700
+              keepdir /etc/mottainai-pawaanpu/tls
+              diropts
+              insinto /etc/logrotate.d
+              doins contrib/logrotate/{{ .Values.pn }}
+
+              if use systemd ; then
+                systemd_dounit contrib/systemd/{{ .Values.pn }}.service
+                systemd_dounit contrib/systemd/pawaanpu-provision.service
+              else
+                newconfd contrib/openrc/{{ .Values.pn }}.confd {{ .Values.pn }}
+                newinitd contrib/openrc/{{ .Values.pn }}.initd {{ .Values.pn }}
+              fi
+            }
+
+    - pawaanpuctl:
+        vars:
+          desc: Mottainai Pawaanpu command line client
+          inherit:
+            - go-module
+          body: |
+            src_compile() {
+              local ns="github.com/MottainaiCI/mottainai-pawaanpu/internal/version"
+              local custom_ldflags=(
+                "-X \"${ns}.BuildTime=$(date -u '+%Y-%m-%d %H:%M:%S %Z')\""
+                "-X ${ns}.BuildCommit={{ .Values.sha }}"
+                "-X ${ns}.BuildGoVersion=$(go env GOVERSION)"
+              )
+
+              pushd "{{ .Values.moddir | default "." }}" >/dev/null || die
+              CGO_ENABLED=0 go build \
+                -ldflags "${custom_ldflags[*]}" \
+                -o "${S}"/{{ .Values.pn }} -v -x -mod=vendor ./cmd/{{ .Values.pn }} || die
+              popd >/dev/null || die
+            }
+            src_install() {
+              dobin {{ .Values.pn }}
+              dodoc README.md
+            }
+
+    - pawaanpu-gateway:
+        vars:
+          desc: Mottainai Pawaanpu REST API gateway
+          inherit:
+            - go-module
+            - systemd
+            - user
+          iuse: systemd
+          body: |
+            src_compile() {
+              local ns="github.com/MottainaiCI/mottainai-pawaanpu/internal/version"
+              local custom_ldflags=(
+                "-X \"${ns}.BuildTime=$(date -u '+%Y-%m-%d %H:%M:%S %Z')\""
+                "-X ${ns}.BuildCommit={{ .Values.sha }}"
+                "-X ${ns}.BuildGoVersion=$(go env GOVERSION)"
+              )
+
+              pushd "{{ .Values.moddir | default "." }}" >/dev/null || die
+              CGO_ENABLED=0 go build \
+                -ldflags "${custom_ldflags[*]}" \
+                -o "${S}"/{{ .Values.pn }} -v -x -mod=vendor ./cmd/{{ .Values.pn }} || die
+              popd >/dev/null || die
+            }
+            pkg_setup() {
+              enewgroup mottainai-pawaanpu
+              enewuser mottainai-pawaanpu -1 -1 /dev/null mottainai-pawaanpu
+            }
+
+            src_install() {
+              dobin {{ .Values.pn }}
+              dodoc README.md
+
+              insinto /etc/mottainai-pawaanpu
+              newins configs/gateway.yml gateway.yml.example
+              insinto /etc/logrotate.d
+              doins contrib/logrotate/{{ .Values.pn }}
+
+              if use systemd ; then
+                # The instance of the template pawaanpu@.service: every package
+                # has its own file.
+                systemd_newunit contrib/systemd/pawaanpu@.service pawaanpu@gateway.service
+              else
+                newinitd contrib/openrc/pawaanpu-component.initd {{ .Values.pn }}
+              fi
+            }
+
+    - pawaanpu-hostd:
+        vars:
+          desc: Mottainai Pawaanpu host daemon for virtual machines and containers
+          inherit:
+            - go-module
+            - systemd
+            - user
+          iuse: systemd
+          body: |
+            src_compile() {
+              local ns="github.com/MottainaiCI/mottainai-pawaanpu/internal/version"
+              local custom_ldflags=(
+                "-X \"${ns}.BuildTime=$(date -u '+%Y-%m-%d %H:%M:%S %Z')\""
+                "-X ${ns}.BuildCommit={{ .Values.sha }}"
+                "-X ${ns}.BuildGoVersion=$(go env GOVERSION)"
+              )
+
+              pushd "{{ .Values.moddir | default "." }}" >/dev/null || die
+              CGO_ENABLED=0 go build \
+                -ldflags "${custom_ldflags[*]}" \
+                -o "${S}"/{{ .Values.pn }} -v -x -mod=vendor ./cmd/{{ .Values.pn }} || die
+              popd >/dev/null || die
+            }
+            pkg_setup() {
+              enewgroup mottainai-pawaanpu
+              enewuser mottainai-pawaanpu -1 -1 /dev/null mottainai-pawaanpu
+            }
+
+            src_install() {
+              dobin {{ .Values.pn }}
+              dodoc README.md
+
+              insinto /etc/mottainai-pawaanpu
+              newins configs/hostd.yml hostd.yml.example
+              insinto /etc/logrotate.d
+              doins contrib/logrotate/{{ .Values.pn }}
+
+              if use systemd ; then
+                # The instance of the template pawaanpu@.service: every package
+                # has its own file.
+                systemd_newunit contrib/systemd/pawaanpu@.service pawaanpu@hostd.service
+              else
+                newinitd contrib/openrc/pawaanpu-component.initd ${PN}
+              fi
+              docinto examples
+              dodoc contrib/systemd/examples/hostd-vms.conf
+            }
+
+    - pawaanpu-mcp:
+        vars:
+          desc: Mottainai Pawaanpu MCP server for the AI clients
+          inherit:
+            - go-module
+            - systemd
+            - user
+          iuse: systemd
+          body: |
+            src_compile() {
+              local ns="github.com/MottainaiCI/mottainai-pawaanpu/internal/version"
+              local custom_ldflags=(
+                "-X \"${ns}.BuildTime=$(date -u '+%Y-%m-%d %H:%M:%S %Z')\""
+                "-X ${ns}.BuildCommit={{ .Values.sha }}"
+                "-X ${ns}.BuildGoVersion=$(go env GOVERSION)"
+              )
+
+              pushd "{{ .Values.moddir | default "." }}" >/dev/null || die
+              CGO_ENABLED=0 go build \
+                -ldflags "${custom_ldflags[*]}" \
+                -o "${S}"/{{ .Values.pn }} -v -x -mod=vendor ./cmd/{{ .Values.pn }} || die
+              popd >/dev/null || die
+            }
+            pkg_setup() {
+              enewgroup mottainai-pawaanpu
+              enewuser mottainai-pawaanpu -1 -1 /dev/null mottainai-pawaanpu
+            }
+            src_install() {
+              dobin {{ .Values.pn }}
+              dodoc README.md
+
+              insinto /etc/mottainai-pawaanpu
+              newins configs/mcp.yml mcp.yml.example
+              insinto /etc/logrotate.d
+              doins contrib/logrotate/{{ .Values.pn }}
+
+              if use systemd ; then
+                # The instance of the template pawaanpu@.service: every package
+                # has its own file.
+                systemd_newunit contrib/systemd/pawaanpu@.service pawaanpu@mcp.service
+              else
+                newinitd contrib/openrc/pawaanpu-component.initd ${PN}
+              fi
+            }
+
+    - pawaanpu-relay:
+        vars:
+          desc: Mottainai Pawaanpu relay for the nodes behind a NAT
+          inherit:
+            - go-module
+            - systemd
+            - user
+          iuse: systemd
+          body: |
+            src_compile() {
+              local ns="github.com/MottainaiCI/mottainai-pawaanpu/internal/version"
+              local custom_ldflags=(
+                "-X \"${ns}.BuildTime=$(date -u '+%Y-%m-%d %H:%M:%S %Z')\""
+                "-X ${ns}.BuildCommit={{ .Values.sha }}"
+                "-X ${ns}.BuildGoVersion=$(go env GOVERSION)"
+              )
+
+              pushd "{{ .Values.moddir | default "." }}" >/dev/null || die
+              CGO_ENABLED=0 go build \
+                -ldflags "${custom_ldflags[*]}" \
+                -o "${S}"/{{ .Values.pn }} -v -x -mod=vendor ./cmd/{{ .Values.pn }} || die
+              popd >/dev/null || die
+            }
+            pkg_setup() {
+              enewgroup mottainai-pawaanpu
+              enewuser mottainai-pawaanpu -1 -1 /dev/null mottainai-pawaanpu
+            }
+            src_install() {
+              dobin {{ .Values.pn }}
+              dodoc README.md
+
+              insinto /etc/mottainai-pawaanpu
+              newins configs/relay.yml relay.yml.example
+              insinto /etc/logrotate.d
+              doins contrib/logrotate/{{ .Values.pn }}
+
+              if use systemd ; then
+                # The instance of the template pawaanpu@.service: every package
+                # has its own file.
+                systemd_newunit contrib/systemd/pawaanpu@.service pawaanpu@relay.service
+              else
+                newinitd contrib/openrc/pawaanpu-component.initd {{ .Values.pn }}
+              fi
+            }
+
+    - pawaanpu-tunnel:
+        vars:
+          desc: Mottainai Pawaanpu tunnels over SSH
+          inherit:
+            - go-module
+            - systemd
+            - user
+          iuse: systemd
+          moddir: integrations/pawaanpu-tunnel
+          body: |
+            src_compile() {
+              local ns="github.com/MottainaiCI/mottainai-pawaanpu/internal/version"
+              local custom_ldflags=(
+                "-X \"${ns}.BuildTime=$(date -u '+%Y-%m-%d %H:%M:%S %Z')\""
+                "-X ${ns}.BuildCommit={{ .Values.sha }}"
+                "-X ${ns}.BuildGoVersion=$(go env GOVERSION)"
+              )
+
+              pushd "{{ .Values.moddir | default "." }}" >/dev/null || die
+              CGO_ENABLED=0 go build \
+                -ldflags "${custom_ldflags[*]}" \
+                -o "${S}"/{{ .Values.pn }} -v -x -mod=vendor ./cmd/{{ .Values.pn }} || die
+              popd >/dev/null || die
+            }
+            pkg_setup() {
+              enewgroup mottainai-pawaanpu
+              enewuser mottainai-pawaanpu -1 -1 /dev/null mottainai-pawaanpu
+            }
+            src_install() {
+              dobin {{ .Values.pn }}
+              dodoc README.md
+
+              diropts -m0750 -g mottainai-pawaanpu
+              keepdir /etc/mottainai-pawaanpu/ssh
+              diropts
+              insinto /etc/logrotate.d
+              doins contrib/logrotate/{{ .Values.pn }}
+
+              if use systemd ; then
+                systemd_dounit contrib/systemd/{{ .Values.pn }}.service
+              else
+                newconfd contrib/openrc/{{ .Values.pn }}.confd {{ .Values.pn }}
+                newinitd contrib/openrc/{{ .Values.pn }}.initd {{ .Values.pn }}
+              fi
+            }
+
+    - pawaanpu-events:
+        vars:
+          desc: Mottainai Pawaanpu events to webhooks and message brokers
+          inherit:
+            - go-module
+            - systemd
+            - user
+          iuse: systemd
+          moddir: integrations/pawaanpu-events
+          body: |
+            src_compile() {
+              local ns="github.com/MottainaiCI/mottainai-pawaanpu/internal/version"
+              local custom_ldflags=(
+                "-X \"${ns}.BuildTime=$(date -u '+%Y-%m-%d %H:%M:%S %Z')\""
+                "-X ${ns}.BuildCommit={{ .Values.sha }}"
+                "-X ${ns}.BuildGoVersion=$(go env GOVERSION)"
+              )
+
+              pushd "{{ .Values.moddir | default "." }}" >/dev/null || die
+              CGO_ENABLED=0 go build \
+                -ldflags "${custom_ldflags[*]}" \
+                -o "${S}"/{{ .Values.pn }} -v -x -mod=vendor ./cmd/{{ .Values.pn }} || die
+              popd >/dev/null || die
+            }
+            pkg_setup() {
+              enewgroup mottainai-pawaanpu
+              enewuser mottainai-pawaanpu -1 -1 /dev/null mottainai-pawaanpu
+            }
+            src_install() {
+              dobin {{ .Values.pn }}
+              dodoc README.md
+
+              insinto /etc/mottainai-pawaanpu
+              newins configs/events.yml events.yml.example
+              insinto /etc/logrotate.d
+              doins contrib/logrotate/{{ .Values.pn }}
+
+              if use systemd ; then
+                # The instance of the template pawaanpu@.service: every package
+                # has its own file.
+                systemd_newunit contrib/systemd/pawaanpu@.service pawaanpu@events.service
+              else
+                newinitd contrib/openrc/pawaanpu-component.initd {{ .Values.pn }}
+              fi
+            }
+
